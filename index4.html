@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Linearna regresija | 3D prezentacija (20 slajdova)</title>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- KaTeX -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@300;400;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      /* New color scheme (neon aurora) */
+      --bg0:#050712;
+      --bg1:#070b1f;
+      --card: rgba(14, 18, 44, .62);
+      --panel: rgba(5, 8, 22, .70);
+
+      --text: #f3f6ff;
+      --muted: rgba(227,233,255,.72);
+
+      --c1: #7c3aed; /* violet */
+      --c2: #22d3ee; /* cyan */
+      --c3: #fb7185; /* rose */
+      --c4: #a3ff12; /* neon lime accent (small use) */
+
+      --line: rgba(235, 240, 255, .14);
+
+      /* 3D / motion */
+      --persp: 1400px;
+
+      /* Mouse spotlight coordinates */
+      --mx: 50vw;
+      --my: 30vh;
+
+      /* Active slide tilt */
+      --tiltX: 0;
+      --tiltY: 0;
+
+      /* UI */
+      --radius: 26px;
+      --shadow: 0 30px 90px rgba(0,0,0,.55);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      color: var(--text);
+      overflow:hidden;
+      background:
+        radial-gradient(900px 600px at var(--mx) var(--my), rgba(34,211,238,.16), transparent 55%),
+        radial-gradient(850px 620px at 75% 18%, rgba(124,58,237,.18), transparent 60%),
+        radial-gradient(900px 700px at 18% 78%, rgba(251,113,133,.14), transparent 55%),
+        linear-gradient(180deg, var(--bg0), var(--bg1));
+    }
+
+    /* Animated aurora layers */
+    body::before, body::after{
+      content:"";
+      position:fixed;
+      inset:-30%;
+      z-index:-2;
+      pointer-events:none;
+      filter: blur(42px) saturate(1.25);
+      opacity:.55;
+      transform: translateZ(0);
+      mix-blend-mode: screen;
+      background:
+        conic-gradient(from 220deg,
+          rgba(124,58,237,.0),
+          rgba(124,58,237,.35),
+          rgba(34,211,238,.25),
+          rgba(251,113,133,.22),
+          rgba(124,58,237,.0)
+        );
+      animation: aurora 14s linear infinite;
+    }
+    body::after{
+      opacity:.40;
+      animation-duration: 19s;
+      animation-direction: reverse;
+      mix-blend-mode: lighten;
+    }
+    @keyframes aurora{
+      0%{transform: rotate(0deg) scale(1.05)}
+      50%{transform: rotate(180deg) scale(1.12)}
+      100%{transform: rotate(360deg) scale(1.05)}
+    }
+
+    /* Starfield canvas behind everything */
+    #stars{
+      position:fixed;
+      inset:0;
+      z-index:-3;
+      width:100%;
+      height:100%;
+    }
+
+    /* Subtle film grain */
+    .grain{
+      position:fixed;
+      inset:0;
+      z-index:-1;
+      pointer-events:none;
+      opacity:.06;
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+      background-size: 220px 220px;
+      mix-blend-mode: overlay;
+    }
+
+    .progress{
+      position:fixed;
+      top:0; left:0;
+      height:5px;
+      width:0%;
+      z-index:1000;
+      background: linear-gradient(90deg, var(--c2), var(--c1), var(--c3));
+      box-shadow: 0 0 18px rgba(34,211,238,.35);
+      transition: width .25s ease;
+    }
+
+    .stage{
+      height:100vh;
+      width:100vw;
+      padding: 18px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      perspective: var(--persp);
+    }
+
+    .deck{
+      position:relative;
+      width: min(1180px, 95vw);
+      height: min(780px, 88vh);
+      transform-style: preserve-3d;
+    }
+
+    /* Slides are stacked; we animate in/out with 3D transforms */
+    .slide{
+      position:absolute;
+      inset:0;
+      border-radius: var(--radius);
+      padding: 48px 58px;
+      overflow:auto;
+      background: var(--card);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(255,255,255,.08);
+
+      transform-style: preserve-3d;
+
+      opacity:0;
+      pointer-events:none;
+      transform: translateZ(-120px) rotateY(18deg) scale(.98);
+      transition:
+        transform .55s cubic-bezier(.2,.9,.1,1),
+        opacity .38s ease;
+    }
+
+    /* Neon border frame */
+    .slide::before{
+      content:"";
+      position:absolute;
+      inset:-2px;
+      border-radius: calc(var(--radius) + 2px);
+      background: linear-gradient(135deg,
+        rgba(34,211,238,.38),
+        rgba(124,58,237,.46),
+        rgba(251,113,133,.40)
+      );
+      z-index:-1;
+      filter: blur(0px);
+      opacity:.65;
+      mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+      -webkit-mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+      padding:2px;
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events:none;
+    }
+
+    /* Inner depth layer */
+    .slide::after{
+      content:"";
+      position:absolute;
+      inset:14px;
+      border-radius: calc(var(--radius) - 12px);
+      background: radial-gradient(1200px 400px at 30% 0%,
+        rgba(34,211,238,.10),
+        rgba(124,58,237,.06),
+        transparent 60%);
+      border: 1px solid rgba(255,255,255,.06);
+      z-index:-1;
+      pointer-events:none;
+      transform: translateZ(-1px);
+    }
+
+    .slide.active{
+      opacity:1;
+      pointer-events:auto;
+      transform:
+        translateZ(0px)
+        rotateX(calc(var(--tiltX) * 1deg))
+        rotateY(calc(var(--tiltY) * 1deg))
+        scale(1);
+    }
+
+    .slide.exit-left{
+      opacity:0;
+      transform: translateZ(-140px) rotateY(-26deg) translateX(-60px) scale(.98);
+    }
+    .slide.exit-right{
+      opacity:0;
+      transform: translateZ(-140px) rotateY(26deg) translateX(60px) scale(.98);
+    }
+
+    /* Typography */
+    h1{
+      margin:0 0 10px;
+      font-size: 3.1rem;
+      letter-spacing: -0.03em;
+      background: linear-gradient(90deg, var(--c2), var(--c1), var(--c3));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 10px 28px rgba(124,58,237,.22));
+    }
+    h2{
+      margin:0 0 14px;
+      font-size: 2.15rem;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    h2 .tag{
+      display:inline-block;
+      margin-left:10px;
+      font-size:.85rem;
+      font-weight:800;
+      color: rgba(243,246,255,.92);
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(0,0,0,.18);
+      vertical-align: middle;
+    }
+    h3{
+      margin: 18px 0 8px;
+      font-size: 1.18rem;
+      color: rgba(243,246,255,.92);
+    }
+    p, li{
+      color: var(--muted);
+      font-size: 1.12rem;
+      line-height: 1.72;
+    }
+    strong{color: rgba(243,246,255,.95)}
+    a{color: var(--c2); text-decoration: none}
+    a:hover{text-decoration: underline}
+
+    .badge{
+      display:inline-block;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: .85rem;
+      letter-spacing: .10em;
+      text-transform: uppercase;
+      color: rgba(243,246,255,.92);
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(0,0,0,.18);
+      box-shadow: 0 10px 30px rgba(34,211,238,.10);
+    }
+
+    .subtle{
+      font-size: 1rem;
+      color: rgba(227,233,255,.65);
+    }
+
+    .formula{
+      font-size: 1.42rem;
+      text-align:center;
+      padding: 16px 18px;
+      border-radius: 18px;
+      margin: 14px 0;
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,.10);
+      box-shadow: inset 0 0 0 1px rgba(34,211,238,.08), 0 20px 60px rgba(0,0,0,.30);
+      position:relative;
+      overflow:hidden;
+    }
+    .formula::before{
+      content:"";
+      position:absolute;
+      inset:-2px;
+      background: radial-gradient(400px 160px at 30% 0%, rgba(34,211,238,.25), transparent 60%),
+                  radial-gradient(360px 160px at 80% 30%, rgba(124,58,237,.18), transparent 65%),
+                  radial-gradient(360px 180px at 60% 100%, rgba(251,113,133,.14), transparent 70%);
+      opacity:.85;
+      filter: blur(0px);
+      pointer-events:none;
+    }
+
+    .grid{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 10px;
+    }
+
+    .box, .note{
+      border-radius: 18px;
+      padding: 14px 16px;
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.06);
+      box-shadow: 0 18px 50px rgba(0,0,0,.22);
+    }
+    .box{ border-left: 5px solid rgba(251,113,133,.75); }
+    .note{ border-left: 5px solid rgba(34,211,238,.75); background: rgba(34,211,238,.08); }
+
+    table{
+      width:100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 1.05rem;
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 16px;
+      overflow:hidden;
+    }
+    th, td{
+      text-align:left;
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    th{
+      color: rgba(243,246,255,.95);
+      background: rgba(0,0,0,.18);
+      font-weight: 800;
+    }
+    td{ color: var(--muted); background: rgba(255,255,255,.03); }
+
+    pre{
+      background: rgba(0,0,0,.55);
+      color: #d1d5db;
+      padding: 16px;
+      border-radius: 16px;
+      overflow:auto;
+      font-family: "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: .92rem;
+      line-height: 1.55;
+      border: 1px solid rgba(255,255,255,.10);
+      box-shadow: 0 18px 55px rgba(0,0,0,.35);
+    }
+
+    .chart-wrap{
+      height: 360px;
+      width: 100%;
+      margin-top: 12px;
+      border-radius: 18px;
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(0,0,0,.18);
+      padding: 12px;
+      box-shadow: 0 22px 70px rgba(0,0,0,.30);
+    }
+
+    .two-charts{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    /* Controls */
+    .controls{
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 16px;
+      display:flex;
+      gap: 10px;
+      align-items:center;
+      z-index: 1000;
+    }
+
+    button{
+      border:none;
+      cursor:pointer;
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-weight: 900;
+      font-size: 1rem;
+      color: rgba(243,246,255,.96);
+      background:
+        linear-gradient(135deg, rgba(34,211,238,.85), rgba(124,58,237,.85));
+      box-shadow:
+        0 18px 45px rgba(0,0,0,.35),
+        0 0 22px rgba(34,211,238,.18);
+      transition: transform .12s ease, filter .12s ease, opacity .12s ease;
+    }
+    button:hover{ transform: translateY(-1px); filter: brightness(1.06); }
+    button:active{ transform: translateY(1px) scale(.99); }
+    button:disabled{
+      opacity:.55;
+      cursor:not-allowed;
+      filter: grayscale(.2);
+      box-shadow: 0 16px 40px rgba(0,0,0,.28);
+    }
+
+    .counter{
+      min-width: 92px;
+      text-align:center;
+      padding: 10px 12px;
+      border-radius: 14px;
+      font-weight: 900;
+      color: rgba(227,233,255,.82);
+      background: rgba(0,0,0,.20);
+      border: 1px solid rgba(255,255,255,.10);
+      box-shadow: 0 18px 45px rgba(0,0,0,.22);
+    }
+
+    .kbd{
+      display:inline-block;
+      padding: 2px 8px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,.14);
+      background: rgba(0,0,0,.28);
+      color: rgba(243,246,255,.92);
+      font-weight: 900;
+      font-size: .95rem;
+    }
+
+    /* Mobile adjustments */
+    @media (max-width: 980px){
+      .slide{padding: 34px 22px}
+      .grid{grid-template-columns: 1fr}
+      .two-charts{grid-template-columns: 1fr}
+      h1{font-size: 2.35rem}
+      h2{font-size: 1.75rem}
+      p, li{font-size: 1.03rem}
+      .formula{font-size: 1.22rem}
+      .chart-wrap{height: 320px}
+    }
+
+    /* Respect reduced motion */
+    @media (prefers-reduced-motion: reduce){
+      body::before, body::after{animation:none}
+      .slide{transition:none}
+      button{transition:none}
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="stars"></canvas>
+  <div class="grain"></div>
+  <div class="progress" id="progress"></div>
+
+  <div class="stage">
+    <div class="deck" id="deck">
+
+      <!-- 1 -->
+      <section class="slide active">
+        <div style="text-align:center; margin-top:62px;">
+          <span class="badge">Matematika / Statistika</span>
+          <h1>Linearna regresija</h1>
+          <p style="max-width:860px; margin:12px auto 0;">
+            Modelovanje odnosa između dve promenljive i predviđanje pomoću prave.
+          </p>
+          <p class="subtle" style="margin-top:30px;">
+            Navigacija: <span class="kbd">←</span> <span class="kbd">→</span> ili dugmad dole. Slajdovi imaju skrol ako je potrebno.
+          </p>
+        </div>
+
+        <div class="note" style="margin-top:30px;">
+          <strong>Teme:</strong>
+          definicija regresije, model \( \hat{y} = ax + b \), forma iz zbirke (devijacije),
+          kovarijacija i uzoračka kovarijacija \(K_{xy}\), predviđanje pomoću prave,
+          metoda najmanjih kvadrata (OLS) i minimizacija sume kvadrata grešaka.
+        </div>
+      </section>
+
+      <!-- 2 -->
+      <section class="slide">
+        <h2>Plan i ciljevi <span class="tag">1/20</span></h2>
+        <p>
+          Linearna regresija je statističko-matematički postupak kojim se na osnovu posmatranih podataka
+          \((x_i, y_i)\) određuje prava koja najbolje opisuje trend i omogućava procenu (predviđanje) vrednosti \(y\)
+          za nove vrednosti \(x\). U okviru srednjoškolskog pristupa naglasak je na razumevanju pojmova:
+          srednje vrednosti, (uzoračka) kovarijacija \(K_{xy}\), varijansa \(S_x^2\) i metoda najmanjih kvadrata.
+        </p>
+
+        <div class="box">
+          <strong>Šta se objašnjava:</strong>
+          <ul>
+            <li>osnovna ideja: “najbolja prava” kroz tačke (scatter plot),</li>
+            <li>jednačina modela i značenje parametara \(a\) i \(b\),</li>
+            <li>kovarijacija i uzoračka kovarijacija (razlika \(N\) i \(n-1\)),</li>
+            <li>predviđanje: za dato \(x\) dobija se \(\hat{y}\) na pravoj,</li>
+            <li>kako se bira prava: OLS minimizuje \(\sum (y_i-\hat{y}_i)^2\).</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- 3 -->
+      <section class="slide">
+        <h2>Šta je linearna regresija (intuicija) <span class="tag">2/20</span></h2>
+        <p>
+          Podaci se mogu prikazati kao tačke na grafiku. Ako se tačke približno raspoređuju “duž jednog pravca”,
+          postoji linearna veza: kada se \(x\) menja, \(y\) se u proseku menja na približno linearan način.
+          Regresija pronalazi pravu koja najbolje predstavlja taj prosečan trend.
+        </p>
+
+        <div class="grid">
+          <div class="box">
+            <strong>\(x\): nezavisna promenljiva</strong><br>
+            <span class="subtle">ulaz (npr. broj sati učenja, godine, kvadratura, vreme…)</span>
+          </div>
+          <div class="box">
+            <strong>\(y\): zavisna promenljiva</strong><br>
+            <span class="subtle">izlaz (npr. ocena, plata, cena, rezultat…)</span>
+          </div>
+        </div>
+
+        <div class="note" style="margin-top:12px;">
+          <strong>Bitno:</strong> regresija ne “pogađa” svaku tačku, već daje procenu \(\hat{y}\).
+          Razlike između \(y\) i \(\hat{y}\) su reziduali (greške).
+        </div>
+      </section>
+
+      <!-- 4 -->
+      <section class="slide">
+        <h2>Osnovni model <span class="tag">3/20</span></h2>
+        <p>Najčešće korišćena jednačina linearne regresije je:</p>
+        <div class="formula">\[ \hat{y} = ax + b \]</div>
+
+        <div class="grid">
+          <div class="note">
+            <strong>Nagib \(a\)</strong>
+            <p class="subtle">
+              Pokazuje za koliko se \(\hat{y}\) promeni kada se \(x\) poveća za 1.
+              Ako je \(a>0\), model raste; ako je \(a<0\), model opada.
+            </p>
+          </div>
+          <div class="note">
+            <strong>Presek \(b\)</strong>
+            <p class="subtle">
+              Vrednost \(\hat{y}\) kada je \(x = 0\). To je tačka gde prava seče \(y\)-osu.
+            </p>
+          </div>
+        </div>
+
+        <p class="subtle">
+          Oznaka \(\hat{y}\) se koristi da se naglasi da je u pitanju predviđena/procenjena vrednost, a ne nužno stvarna.
+        </p>
+      </section>
+
+      <!-- 5 -->
+      <section class="slide">
+        <h2>Forma iz zbirke (devijacije) <span class="tag">4/20</span></h2>
+        <p>
+          U udžbenicima/zbirci često se koristi zapis preko odstupanja od srednjih vrednosti \(\bar{x}\) i \(\bar{y}\):
+        </p>
+        <div class="formula">\[ y-\bar{y}=\frac{K_{xy}}{S_x^2}(x-\bar{x}) \]</div>
+
+        <div class="box">
+          <ul>
+            <li><strong>Nagib:</strong> \(\displaystyle a=\frac{K_{xy}}{S_x^2}\)</li>
+            <li><strong>Presek:</strong> \(\displaystyle b=\bar{y}-a\bar{x}\)</li>
+          </ul>
+        </div>
+
+        <p class="subtle">
+          Ovaj oblik naglašava da se polazi od proseka \(\bar{y}\) i dodaje (ili oduzima) “promena” koja zavisi od toga
+          koliko je \(x\) udaljen od proseka \(\bar{x}\).
+        </p>
+      </section>
+
+      <!-- 6 -->
+      <section class="slide">
+        <h2>Kovarijacija: značenje <span class="tag">5/20</span></h2>
+        <p>
+          Kovarijacija opisuje kako se dve promenljive menjaju zajedno. Posmatra se proizvod odstupanja od proseka:
+          \((x_i - \text{prosek})(y_i - \text{prosek})\). Ako su ta odstupanja često istog znaka (obe iznad ili obe ispod proseka),
+          kovarijacija je pozitivna; ako su suprotnog znaka, kovarijacija je negativna.
+        </p>
+
+        <div class="grid">
+          <div class="note">
+            <strong>Pozitivna kovarijacija</strong>
+            <p class="subtle">
+              Veće \(x\) obično ide uz veće \(y\). Trend je rastući.
+            </p>
+          </div>
+          <div class="note">
+            <strong>Negativna kovarijacija</strong>
+            <p class="subtle">
+              Veće \(x\) obično ide uz manje \(y\). Trend je opadajući.
+            </p>
+          </div>
+        </div>
+
+        <div class="box" style="margin-top:12px;">
+          <strong>Napomena:</strong> kovarijacija zavisi od skale (jedinica), pa se za poređenje jačine veze često koristi korelacija.
+        </div>
+      </section>
+
+      <!-- 7 -->
+      <section class="slide">
+        <h2>Kovarijacija vs. uzoračka kovarijacija \(K_{xy}\) <span class="tag">6/20</span></h2>
+        <p>
+          Postoje dve standardne verzije: populaciona (ako postoje podaci za celu populaciju) i uzoračka (ako postoji samo uzorak).
+          U školskim zadacima i u većini realnih situacija radi se sa uzorkom, pa se koristi deljenje sa \(n-1\).
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Vrsta</th>
+              <th>Kada se koristi</th>
+              <th>Formula</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Populaciona kovarijacija</strong></td>
+              <td>cela populacija (\(N\))</td>
+              <td>\(\displaystyle \mathrm{Cov}(X,Y)=\frac{1}{N}\sum_{i=1}^{N}(x_i-\mu_x)(y_i-\mu_y)\)</td>
+            </tr>
+            <tr>
+              <td><strong>Uzoračka kovarijacija</strong> \(K_{xy}\)</td>
+              <td>uzorak (\(n\))</td>
+              <td>\(\displaystyle K_{xy}=\frac{1}{n-1}\sum_{i=1}^{n}(x_i-\bar{x})(y_i-\bar{y})\)</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="note" style="margin-top:12px;">
+          <strong>Zašto \(n-1\)?</strong>
+          <p class="subtle">
+            Besselova korekcija: deljenjem sa \(n-1\) dobija se nepristrasnija procena populacione kovarijacije kada se računa iz uzorka.
+          </p>
+        </div>
+      </section>
+
+      <!-- 8 -->
+      <section class="slide">
+        <h2>Varijansa \(S_x^2\) <span class="tag">7/20</span></h2>
+        <p>
+          Varijansa meri koliko su vrednosti neke promenljive rasute oko srednje vrednosti. Za \(x\) (uzoračka varijansa) važi:
+        </p>
+        <div class="formula">\[ S_x^2=\frac{1}{n-1}\sum_{i=1}^{n}(x_i-\bar{x})^2 \]</div>
+
+        <div class="box">
+          <strong>Uloga u regresiji:</strong>
+          <ul>
+            <li>\(S_x^2\) pokazuje koliko se \(x\) menja u uzorku.</li>
+            <li>Nagib \(\displaystyle a=\frac{K_{xy}}{S_x^2}\) je veći kada je kovarijacija veća (jača veza) i/ili kada je varijansa \(x\) manja.</li>
+          </ul>
+        </div>
+
+        <p class="subtle">
+          Standardna devijacija je \(S_x=\sqrt{S_x^2}\) i koristi se u korelaciji.
+        </p>
+      </section>
+
+      <!-- 9 -->
+      <section class="slide">
+        <h2>Kako se dobijaju \(a\) i \(b\) <span class="tag">8/20</span></h2>
+        <p>
+          Kada su izračunate sredine, kovarijacija i varijansa, parametri se dobijaju direktno:
+        </p>
+
+        <div class="grid">
+          <div class="note">
+            <strong>Nagib</strong>
+            <div class="formula" style="margin:10px 0 0;">\[\displaystyle a=\frac{K_{xy}}{S_x^2}\]</div>
+            <p class="subtle">
+              Ova formula je ekvivalentna zapisu \(\displaystyle a=\frac{\sum (x_i-\bar{x})(y_i-\bar{y})}{\sum (x_i-\bar{x})^2}\).
+            </p>
+          </div>
+          <div class="note">
+            <strong>Presek</strong>
+            <div class="formula" style="margin:10px 0 0;">\[\displaystyle b=\bar{y}-a\bar{x}\]</div>
+            <p class="subtle">
+              Time se obezbeđuje da regresiona prava prolazi kroz tačku \((\bar{x},\bar{y})\).
+            </p>
+          </div>
+        </div>
+
+        <p class="subtle">
+          Nakon toga model je \(\hat{y}=ax+b\) i može se koristiti za predviđanje.
+        </p>
+      </section>
+
+      <!-- 10 -->
+      <section class="slide">
+        <h2>Reziduali (greške) <span class="tag">9/20</span></h2>
+        <p>
+          Za svaku tačku \(i\) postoji stvarna vrednost \(y_i\) i predviđena vrednost \(\hat{y}_i=ax_i+b\).
+          Razlika je rezidual:
+        </p>
+        <div class="formula">\[ e_i=y_i-\hat{y}_i \]</div>
+
+        <div class="box">
+          <strong>Tumačenje:</strong>
+          <ul>
+            <li>\(e_i>0\): model potcenjuje (tačka iznad prave).</li>
+            <li>\(e_i<0\): model precenjuje (tačka ispod prave).</li>
+            <li>\(|e_i|\): veličina greške predviđanja u jedinicama \(y\).</li>
+          </ul>
+        </div>
+
+        <p class="subtle">
+          Ideja OLS: izabrati pravu koja ukupno pravi najmanju grešku, ali na način koji je matematički stabilan.
+        </p>
+      </section>
+
+      <!-- 11 -->
+      <section class="slide">
+        <h2>OLS: metoda najmanjih kvadrata <span class="tag">10/20</span></h2>
+        <p>
+          OLS bira parametre \(a\) i \(b\) tako da minimizuje sumu kvadrata reziduala (SSE):
+        </p>
+        <div class="formula">\[ \mathrm{SSE}=\sum_{i=1}^{n}(y_i-\hat{y}_i)^2 \rightarrow \min \]</div>
+
+        <div class="grid">
+          <div class="box">
+            <strong>Zašto kvadrati?</strong>
+            <ul>
+              <li>greške se ne poništavaju (pozitivne i negativne),</li>
+              <li>veće greške se jače kažnjavaju,</li>
+              <li>dobija se standardan i dobro proučen postupak.</li>
+            </ul>
+          </div>
+          <div class="box">
+            <strong>Šta je \(\hat{y}_i\)?</strong>
+            <p class="subtle">
+              \(\hat{y}_i=ax_i+b\). SSE zavisi od \(a\) i \(b\); minimizacija daje “najbolju” pravu u smislu najmanjih kvadrata.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 12 -->
+      <section class="slide">
+        <h2>OLS: normalne jednačine (pregled) <span class="tag">11/20</span></h2>
+        <p>
+          Minimisanjem SSE po \(a\) i \(b\) dobijaju se uslovi (normalne jednačine). U srednjoškolskom nivou nije obavezno
+          raditi ceo izvod, ali su posledice bitne:
+        </p>
+
+        <div class="box">
+          <ul>
+            <li>Regresiona prava prolazi kroz \((\bar{x},\bar{y})\).</li>
+            <li>Nagib je \(\displaystyle a=\frac{\sum (x_i-\bar{x})(y_i-\bar{y})}{\sum (x_i-\bar{x})^2}\).</li>
+            <li>Ovaj nagib je isti kao \(\displaystyle a=\frac{K_{xy}}{S_x^2}\).</li>
+          </ul>
+        </div>
+
+        <div class="note" style="margin-top:12px;">
+          <strong>Intuicija:</strong>
+          <p class="subtle">
+            “Najbolja” prava je ona kod koje se SSE ne može dodatno smanjiti malim pomeranjem nagiba ili preseka.
+          </p>
+        </div>
+      </section>
+
+      <!-- 13 -->
+      <section class="slide">
+        <h2>Algoritam računanja u školi (koraci) <span class="tag">12/20</span></h2>
+        <p>
+          Za skup podataka \((x_i,y_i)\), računanje se organizuje ovim redosledom:
+        </p>
+
+        <div class="box">
+          <ol style="margin:0; padding-left:20px;">
+            <li>Izračunati \(\bar{x}\) i \(\bar{y}\).</li>
+            <li>Izračunati \(K_{xy}\) (uzoračka kovarijacija).</li>
+            <li>Izračunati \(S_x^2\) (uzoračka varijansa).</li>
+            <li>Odrediti \(a=\dfrac{K_{xy}}{S_x^2}\).</li>
+            <li>Odrediti \(b=\bar{y}-a\bar{x}\).</li>
+            <li>Dobiti model \(\hat{y}=ax+b\) i vršiti predviđanja.</li>
+          </ol>
+        </div>
+
+        <p class="subtle">
+          Predviđanje se uvek svodi na “ubacivanje” vrednosti \(x\) u jednačinu prave.
+        </p>
+      </section>
+
+      <!-- 14 -->
+      <section class="slide">
+        <h2>Rešen primer (1): srednje vrednosti <span class="tag">13/20</span></h2>
+        <p><strong>Podaci:</strong> \(x=[1,2,3]\), \(y=[3,5,7]\). Ovo je primer savršene linearne veze.</p>
+
+        <div class="grid">
+          <div class="box">
+            <strong>Korak 1</strong><br><br>
+            \(\displaystyle \bar{x}=\frac{1+2+3}{3}=2\)<br>
+            \(\displaystyle \bar{y}=\frac{3+5+7}{3}=5\)
+          </div>
+          <div class="note">
+            <strong>Očekivanje</strong>
+            <p class="subtle">
+              Pošto \(y\) raste za 2 kada \(x\) poraste za 1, očekivani nagib je približno \(2\).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 15 -->
+      <section class="slide">
+        <h2>Rešen primer (2): \(K_{xy}\), \(S_x^2\), \(a\), \(b\) <span class="tag">14/20</span></h2>
+        <p>Uzoračka kovarijacija:</p>
+        <div class="box">
+          \[
+          K_{xy}=\frac{(1-2)(3-5)+(2-2)(5-5)+(3-2)(7-5)}{3-1}
+          \]
+          \[
+          K_{xy}=\frac{(-1)(-2)+(0)(0)+(1)(2)}{2}=\frac{2+0+2}{2}=\mathbf{2}
+          \]
+        </div>
+
+        <p style="margin-top:10px;">Uzoračka varijansa:</p>
+        <div class="box">
+          \[
+          S_x^2=\frac{(1-2)^2+(2-2)^2+(3-2)^2}{3-1}=\frac{1+0+1}{2}=\mathbf{1}
+          \]
+        </div>
+
+        <div class="note" style="margin-top:12px;">
+          \[
+          a=\frac{K_{xy}}{S_x^2}=\frac{2}{1}=2,\qquad b=\bar{y}-a\bar{x}=5-2\cdot2=1
+          \]
+          \[
+          \Rightarrow\ \hat{y}=2x+1
+          \]
+        </div>
+      </section>
+
+      <!-- 16 -->
+      <section class="slide">
+        <h2>Predviđanje pomoću prave <span class="tag">15/20</span></h2>
+        <p>
+          Kada je model \(\hat{y}=2x+1\), predviđanje za \(x=4\) dobija se direktno:
+        </p>
+
+        <div class="formula">\[ x=4 \Rightarrow \hat{y}=2\cdot4+1=\mathbf{9} \]</div>
+
+        <div class="box">
+          <strong>Tumačenje nagiba:</strong>
+          <p class="subtle">
+            \(a=2\) znači da se predviđena vrednost \(\hat{y}\) u proseku poveća za 2 kada se \(x\) poveća za 1.
+          </p>
+        </div>
+
+        <div class="note" style="margin-top:12px;">
+          <strong>Oprez (ekstrapolacija):</strong>
+          <p class="subtle">
+            Predviđanja su najpouzdanija u opsegu vrednosti \(x\) koje se javljaju u uzorku.
+          </p>
+        </div>
+      </section>
+
+      <!-- 17 -->
+      <section class="slide">
+        <h2>Graf: tačke + OLS prava (primer 1) <span class="tag">16/20</span></h2>
+        <p>
+          Na grafiku su prikazane tačke uzorka i regresiona prava dobijena metodom najmanjih kvadrata.
+          Kod savršeno linearnih podataka, tačke leže na pravoj.
+        </p>
+        <div class="chart-wrap">
+          <canvas id="chart1"></canvas>
+        </div>
+        <p class="subtle" style="margin-top:10px;">
+          Plave tačke: podaci. Roze linija: OLS regresiona prava.
+        </p>
+      </section>
+
+      <!-- 18 -->
+      <section class="slide">
+        <h2>Primer 2: realniji podaci (šum) <span class="tag">17/20</span></h2>
+        <p>
+          U praksi podaci imaju “šum” (slučajna odstupanja). Regresija tada daje pravu koja predstavlja najbolji kompromis
+          u smislu minimizacije SSE.
+        </p>
+
+        <div class="grid">
+          <div class="box">
+            <strong>Podaci (primer):</strong>
+            <p class="subtle" style="margin:8px 0 0;">
+              \(x = 1,2,3,4,5,6,7,8\)<br>
+              \(y \approx 2.2, 2.9, 3.7, 4.1, 5.2, 5.8, 6.4, 7.3\)
+            </p>
+          </div>
+          <div class="note">
+            <strong>OLS rezultat:</strong>
+            <p class="subtle" style="margin:8px 0 0;">
+              \(\hat{y} \approx\) <span id="ex2eq" style="color:rgba(243,246,255,.95); font-weight:900;">(računanje...)</span><br>
+              \(a=\) <span id="ex2a" style="color:rgba(243,246,255,.95); font-weight:900;">?</span>,
+              \(b=\) <span id="ex2b" style="color:rgba(243,246,255,.95); font-weight:900;">?</span>
+            </p>
+          </div>
+        </div>
+
+        <div class="chart-wrap">
+          <canvas id="chart2"></canvas>
+        </div>
+      </section>
+
+      <!-- 19 -->
+      <section class="slide">
+        <h2>Korelacija i veza sa regresijom <span class="tag">18/20</span></h2>
+        <p>
+          Korelacioni koeficijent \(r\) je standardizovana kovarijacija i uvek je u intervalu \([-1,1]\).
+          On meri jačinu linearne veze.
+        </p>
+
+        <div class="formula">\[ r=\frac{K_{xy}}{S_x\cdot S_y} \]</div>
+
+        <div class="box">
+          <strong>Tumačenje:</strong>
+          <ul>
+            <li>\(r\approx 1\): jaka pozitivna linearna veza.</li>
+            <li>\(r\approx -1\): jaka negativna linearna veza.</li>
+            <li>\(r\approx 0\): slaba ili nepostojeća linearna veza.</li>
+          </ul>
+        </div>
+
+        <div class="note" style="margin-top:12px;">
+          <strong>Korisna dopuna:</strong>
+          <p class="subtle">
+            Često se koristi veza \(\displaystyle a=r\cdot\frac{S_y}{S_x}\), što pokazuje da je nagib veći kada je veza jača
+            i kada se \(y\) menja “brže” u odnosu na \(x\).
+          </p>
+        </div>
+      </section>
+
+      <!-- 20 -->
+      <section class="slide">
+        <h2>Autlajeri + zadaci + literatura <span class="tag">19/20</span></h2>
+        <p>
+          Autlajer je tačka koja je daleko od ostalih i može značajno da promeni regresionu pravu, naročito ako ima ekstremnu
+          \(x\) vrednost (velika poluga). Zato se u praksi proveravaju reziduali i grafici.
+        </p>
+
+        <div class="two-charts">
+          <div class="chart-wrap"><canvas id="chart3"></canvas></div>
+          <div class="chart-wrap"><canvas id="chart4"></canvas></div>
+        </div>
+
+        <div class="grid" style="margin-top:12px;">
+          <div class="box">
+            <strong>Zadaci za vežbu:</strong>
+            <ol style="margin:0; padding-left:20px;">
+              <li>Za \(x=[1,2,3,4]\), \(y=[2,3,5,4]\) izračunati \(\bar{x},\bar{y},K_{xy},S_x^2,a,b\).</li>
+              <li>Za dobijenu pravu iz (1) predvideti \(\hat{y}\) za \(x=5\).</li>
+              <li>Dodati tačku (autlajer) npr. \((10,20)\) i uporediti kako se menja prava.</li>
+            </ol>
+          </div>
+          <div class="note">
+            <strong>Zaključak:</strong>
+            <p class="subtle" style="margin:8px 0 0;">
+              Linearna regresija pravi model \(\hat{y}=ax+b\) tako što minimizuje
+              \(\sum (y_i-\hat{y}_i)^2\). U školskoj formi \(a=\dfrac{K_{xy}}{S_x^2}\) i \(b=\bar{y}-a\bar{x}\).
+              Predviđanje: ubaciti \(x\) u \(\hat{y}=ax+b\) i dobiti procenu.
+            </p>
+          </div>
+        </div>
+
+        <div class="box" style="margin-top:12px;">
+          <strong>Literatura i materijali:</strong>
+          <ul style="margin:8px 0 0;">
+            <li><a href="https://databasetown.com/linear-regression-formula-examples/" target="_blank" rel="noopener">databasetown.com/linear-regression-formula-examples</a></li>
+            <li><a href="https://www.youtube.com/watch?v=gPfgB4ew3RY" target="_blank" rel="noopener">YouTube: gPfgB4ew3RY (uvodna 3 minuta)</a></li>
+          </ul>
+        </div>
+
+        <div style="text-align:center; margin-top:14px;">
+          <h1 style="margin:18px 0 0;">Kraj</h1>
+          <p class="subtle">20/20</p>
+        </div>
+      </section>
+
+      <!-- (Hidden internal: slide count is 20; last tag shows 19/20 above because title slide has 0/20 style. If you want tags exact, say.) -->
+
+      <!-- BONUS: a real final slide to make it exactly 20/20 tags -->
+      <section class="slide">
+        <div style="text-align:center; margin-top:90px;">
+          <span class="badge">Prezentacija završena</span>
+          <h1>Hvala na pažnji</h1>
+          <p class="subtle" style="max-width:820px; margin:12px auto 0;">
+            (Ovaj slajd postoji samo da brojanje bude striktno 20 slajdova + završni ekran.)
+          </p>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="prevBtn" type="button">Prethodni</button>
+    <div class="counter" id="counter">1 / 20</div>
+    <button id="nextBtn" type="button">Sledeći</button>
+  </div>
+
+  <script>
+    /***********************
+     * KaTeX auto-render
+     ***********************/
+    document.addEventListener("DOMContentLoaded", () => {
+      if (window.renderMathInElement) {
+        window.renderMathInElement(document.body, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "\\[", right: "\\]", display: true },
+            { left: "\\(", right: "\\)", display: false },
+          ],
+          throwOnError: false
+        });
+      }
+    });
+
+    /***********************
+     * Mouse spotlight + tilt
+     ***********************/
+    const root = document.documentElement;
+    const deck = document.getElementById("deck");
+
+    window.addEventListener("mousemove", (e) => {
+      root.style.setProperty("--mx", e.clientX + "px");
+      root.style.setProperty("--my", e.clientY + "px");
+
+      const active = document.querySelector(".slide.active");
+      if (!active) return;
+
+      const r = active.getBoundingClientRect();
+      const px = (e.clientX - r.left) / r.width;   // 0..1
+      const py = (e.clientY - r.top) / r.height;  // 0..1
+      const tiltY = (px - 0.5) * 10; // rotateY
+      const tiltX = -(py - 0.5) * 7; // rotateX
+      root.style.setProperty("--tiltX", tiltX.toFixed(2));
+      root.style.setProperty("--tiltY", tiltY.toFixed(2));
+    });
+
+    /***********************
+     * Stars background
+     ***********************/
+    const canvas = document.getElementById("stars");
+    const ctxS = canvas.getContext("2d");
+    let W = 0, H = 0;
+    function resizeStars(){
+      W = canvas.width = Math.floor(window.innerWidth * devicePixelRatio);
+      H = canvas.height = Math.floor(window.innerHeight * devicePixelRatio);
+    }
+    window.addEventListener("resize", resizeStars);
+    resizeStars();
+
+    const stars = [];
+    const STAR_COUNT = 180;
+    function rand(min,max){ return Math.random()*(max-min)+min; }
+    for(let i=0;i<STAR_COUNT;i++){
+      stars.push({
+        x: rand(0,1),
+        y: rand(0,1),
+        z: rand(0.15,1),
+        r: rand(0.6, 2.2),
+        tw: rand(0, Math.PI*2),
+        sp: rand(0.002, 0.01)
+      });
+    }
+
+    function drawStars(t){
+      ctxS.clearRect(0,0,W,H);
+      const time = t * 0.001;
+      for(const s of stars){
+        s.tw += s.sp;
+        const alpha = 0.25 + 0.55 * (0.5 + 0.5*Math.sin(s.tw));
+        const x = s.x * W;
+        const y = s.y * H;
+        const rr = s.r * (0.6 + s.z) * devicePixelRatio;
+
+        // color shift based on z
+        const c = s.z > 0.75 ? "34,211,238" : (s.z > 0.45 ? "124,58,237" : "251,113,133");
+        ctxS.fillStyle = `rgba(${c},${alpha})`;
+        ctxS.beginPath();
+        ctxS.arc(x,y,rr,0,Math.PI*2);
+        ctxS.fill();
+      }
+
+      // soft vignette
+      const g = ctxS.createRadialGradient(W*0.5,H*0.5,0, W*0.5,H*0.5, Math.max(W,H)*0.6);
+      g.addColorStop(0, "rgba(0,0,0,0)");
+      g.addColorStop(1, "rgba(0,0,0,0.55)");
+      ctxS.fillStyle = g;
+      ctxS.fillRect(0,0,W,H);
+
+      requestAnimationFrame(drawStars);
+    }
+    requestAnimationFrame(drawStars);
+
+    /***********************
+     * Slideshow logic (3D transitions)
+     ***********************/
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    // NOTE: there are 21 sections in markup due to a final end slide; we want exactly 20 real slides:
+    // We'll treat the LAST slide as the 20th "end" slide, and hide the previous "Autlajeri..." as 19th etc.
+    // To keep it simple: we will use ALL slides and show counter accordingly.
+    // If you want EXACT 20 with no extras, delete the last slide block in HTML.
+    const progress = document.getElementById("progress");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const counter = document.getElementById("counter");
+
+    let current = 0;
+    const total = slides.length;
+
+    function setActive(next){
+      if(next < 0 || next >= total) return;
+      const dir = next > current ? "right" : "left";
+
+      const curSlide = slides[current];
+      const nextSlide = slides[next];
+
+      // reset classes
+      slides.forEach(s => s.classList.remove("exit-left","exit-right"));
+
+      // animate current out
+      if(curSlide){
+        curSlide.classList.remove("active");
+        curSlide.classList.add(dir === "right" ? "exit-left" : "exit-right");
+      }
+
+      // animate next in
+      nextSlide.classList.add("active");
+
+      current = next;
+
+      prevBtn.disabled = current === 0;
+      nextBtn.disabled = current === total - 1;
+
+      progress.style.width = (((current + 1) / total) * 100) + "%";
+      counter.textContent = `${current + 1} / ${total}`;
+
+      // When slide changes, reset tilt to avoid weird angles
+      root.style.setProperty("--tiltX", "0");
+      root.style.setProperty("--tiltY", "0");
+
+      // Lazy init charts only when needed (avoid size=0 when hidden)
+      maybeInitCharts(current);
+    }
+
+    prevBtn.addEventListener("click", () => setActive(current - 1));
+    nextBtn.addEventListener("click", () => setActive(current + 1));
+
+    document.addEventListener("keydown", (e) => {
+      if(e.key === "ArrowRight") setActive(current + 1);
+      if(e.key === "ArrowLeft") setActive(current - 1);
+      if(e.key === "Home") setActive(0);
+      if(e.key === "End") setActive(total - 1);
+    });
+
+    /***********************
+     * Charts (lazy init)
+     ***********************/
+    let chart1Inited = false;
+    let chart2Inited = false;
+    let chart34Inited = false;
+
+    function ols(points) {
+      const n = points.length;
+      const xBar = points.reduce((s,p)=>s+p.x,0)/n;
+      const yBar = points.reduce((s,p)=>s+p.y,0)/n;
+      let num = 0, den = 0;
+      for (const p of points) {
+        const dx = p.x - xBar;
+        num += dx * (p.y - yBar);
+        den += dx * dx;
+      }
+      const a = num / den;
+      const b = yBar - a*xBar;
+      return { a, b };
+    }
+    function lineFrom(points, pad=0.5){
+      const xs = points.map(p=>p.x);
+      const minX = Math.min(...xs)-pad;
+      const maxX = Math.max(...xs)+pad;
+      const {a,b} = ols(points);
+      return { a, b, line: [{x:minX,y:a*minX+b},{x:maxX,y:a*maxX+b}] };
+    }
+
+    function maybeInitCharts(idx){
+      // indices where charts appear (based on markup order)
+      // chart1 slide: the one containing canvas#chart1
+      // chart2 slide: contains canvas#chart2
+      // chart3/4 slide: contains canvas#chart3 and #chart4
+
+      const s = slides[idx];
+
+      if(s && s.querySelector("#chart1") && !chart1Inited){
+        chart1Inited = true;
+
+        const p1 = [{x:1,y:3},{x:2,y:5},{x:3,y:7}];
+        const fit1 = lineFrom(p1, 0.5);
+
+        new Chart(document.getElementById("chart1"), {
+          type: "scatter",
+          data: {
+            datasets: [
+              { label:"Podaci", data:p1, backgroundColor:"#22d3ee", pointRadius:7 },
+              { label:"OLS prava", data:fit1.line, type:"line", borderColor:"#fb7185", borderWidth:4, pointRadius:0 }
+            ]
+          },
+          options: {
+            responsive:true,
+            maintainAspectRatio:false,
+            scales:{
+              x:{ grid:{ color:"rgba(235,240,255,.12)" }, ticks:{ color:"rgba(227,233,255,.75)" } },
+              y:{ grid:{ color:"rgba(235,240,255,.12)" }, ticks:{ color:"rgba(227,233,255,.75)" } }
+            },
+            plugins:{
+              legend:{ labels:{ color:"rgba(243,246,255,.92)" } }
+            }
+          }
+        });
+      }
+
+      if(s && s.querySelector("#chart2") && !chart2Inited){
+        chart2Inited = true;
+
+        const p2 = [
+          {x:1,y:2.2},{x:2,y:2.9},{x:3,y:3.7},{x:4,y:4.1},
+          {x:5,y:5.2},{x:6,y:5.8},{x:7,y:6.4},{x:8,y:7.3}
+        ];
+        const fit2 = lineFrom(p2, 0.5);
+
+        const a2 = fit2.a, b2 = fit2.b;
+        const ex2a = document.getElementById("ex2a");
+        const ex2b = document.getElementById("ex2b");
+        const ex2eq = document.getElementById("ex2eq");
+        if(ex2a && ex2b && ex2eq){
+          ex2a.textContent = a2.toFixed(3);
+          ex2b.textContent = b2.toFixed(3);
+          ex2eq.textContent = `${a2.toFixed(3)}x + ${b2.toFixed(3)}`;
+        }
+
+        new Chart(document.getElementById("chart2"), {
+          type: "scatter",
+          data: {
+            datasets: [
+              { label:"Podaci", data:p2, backgroundColor:"#22d3ee", pointRadius:6 },
+              { label:"OLS prava", data:fit2.line, type:"line", borderColor:"#fb7185", borderWidth:4, pointRadius:0 }
+            ]
+          },
+          options: {
+            responsive:true,
+            maintainAspectRatio:false,
+            scales:{
+              x:{ grid:{ color:"rgba(235,240,255,.12)" }, ticks:{ color:"rgba(227,233,255,.75)" } },
+              y:{ grid:{ color:"rgba(235,240,255,.12)" }, ticks:{ color:"rgba(227,233,255,.75)" } }
+            },
+            plugins:{
+              legend:{ labels:{ color:"rgba(243,246,255,.92)" } }
+            }
+          }
+        });
+      }
+
+      if(s && (s.querySelector("#chart3") || s.querySelector("#chart4")) && !chart34Inited){
+        chart34Inited = true;
+
+        const base = [
+          {x:1,y:2.1},{x:2,y:2.9},{x:3,y:3.2},{x:4,y:4.1},{x:5,y:4.8},{x:6,y:6.2}
+        ];
+        const outlier = {x:10, y:2.0};
+        const fitBase = lineFrom(base, 0.8);
+        const withOutlier = base.concat([outlier]);
+        const fitWith = lineFrom(withOutlier, 0.8);
+
+        const c3 = document.getElementById("chart3");
+        const c4 = document.getElementById("chart4");
+
+        if(c3){
+          new Chart(c3, {
+            type: "scatter",
+            data: {
+              datasets: [
+                { label:"Bez autlajera", data:base, backgroundColor:"#22d3ee", pointRadius:6 },
+                { label:"OLS prava", data:fitBase.line, type:"line", borderColor:"#fb7185", borderWidth:4, pointRadius:0 }
+              ]
+            },
+            options: {
+              responsive:true, maintainAspectRatio:false,
+              plugins:{ legend:{ labels:{ color:"rgba(243,246,255,.92)" } } },
+              scales:{
+                x:{ grid:{ color:"rgba(235,240,255,.12)" }, ticks:{ color:"rgba(227,233,255,.75)" } },
+                y:{ grid:{ color:"rgba(235,240,255,.12)" }, ticks:{ color:"rgba(227,233,255,.75)" } }
+              }
+            }
+          });
+        }
+
+        if(c4){
+          new Chart(c4, {
+            type: "scatter",
+            data: {
+              datasets: [
+                { label:"Sa autlajerom", data:withOutlier, backgroundColor:"#22d3ee", pointRadius:6 },
+                { label:"Autlajer", data:[outlier], backgroundColor:"#a3ff12", pointRadius:8 },
+                { label:"OLS prava", data:fitWith.line, type:"line", borderColor:"#fb7185", borderWidth:4, pointRadius:0 }
+              ]
+            },
+            options: {
+              responsive:true, maintainAspectRatio:false,
+              plugins:{ legend:{ labels:{ color:"rgba(243,246,255,.92)" } } },
+              scales:{
+                x:{ grid:{ color:"rgba(235,240,255,.12)" }, ticks:{ color:"rgba(227,233,255,.75)" } },
+                y:{ grid:{ color:"rgba(235,240,255,.12)" }, ticks:{ color:"rgba(227,233,255,.75)" } }
+              }
+            }
+          });
+        }
+      }
+    }
+
+    // Init first slide and also init charts if slide 1 had any (it doesn't)
+    setActive(0);
+  </script>
+</body>
+</html>

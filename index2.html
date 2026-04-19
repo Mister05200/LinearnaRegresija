@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Linearna regresija | Prezentacija (20 slajdova)</title>
+
+  <!-- Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@300;400;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --bg:#0f172a;
+      --card:#1e293b;
+      --panel:#0b1222;
+      --accent:#38bdf8;
+      --secondary:#f472b6;
+      --text:#f8fafc;
+      --muted:#94a3b8;
+      --line:rgba(148,163,184,.22);
+    }
+
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+      background:var(--bg);
+      color:var(--text);
+      overflow:hidden;
+    }
+
+    .progress{
+      position:fixed; top:0; left:0;
+      height:5px; width:0%;
+      background:var(--accent);
+      transition:width .25s ease;
+      z-index:1000;
+    }
+
+    .slide-container{
+      height:100vh; width:100vw;
+      display:flex; align-items:center; justify-content:center;
+      padding:18px;
+    }
+
+    .slide{
+      display:none;
+      width:min(1150px, 94vw);
+      height:min(760px, 88vh);
+      background:var(--card);
+      border-radius:28px;
+      padding:44px 54px;
+      box-shadow:0 25px 65px rgba(0,0,0,.5);
+      overflow:auto;
+      position:relative;
+      animation:fadeIn .25s ease;
+    }
+    .slide.active{display:block;}
+
+    @keyframes fadeIn{
+      from{opacity:0; transform:translateY(10px)}
+      to{opacity:1; transform:translateY(0)}
+    }
+
+    h1{margin:0 0 10px; font-size:3rem; color:var(--accent); letter-spacing:-.02em;}
+    h2{margin:0 0 14px; font-size:2.1rem; color:var(--secondary); letter-spacing:-.01em;}
+    h3{margin:18px 0 8px; font-size:1.25rem; color:var(--text);}
+    p, li{color:var(--muted); font-size:1.12rem; line-height:1.7;}
+    strong{color:var(--text)}
+    a{color:var(--accent)}
+
+    .badge{
+      display:inline-block;
+      background:rgba(56,189,248,.14);
+      border:1px solid rgba(56,189,248,.5);
+      color:var(--accent);
+      padding:7px 14px;
+      border-radius:999px;
+      font-weight:700;
+      font-size:.85rem;
+      text-transform:uppercase;
+      letter-spacing:.08em;
+    }
+
+    .subtle{
+      font-size:1rem;
+      color:rgba(148,163,184,.95);
+    }
+
+    .formula{
+      font-size:1.45rem;
+      text-align:center;
+      padding:16px 18px;
+      background:var(--panel);
+      border:1px solid rgba(56,189,248,.55);
+      border-radius:16px;
+      margin:14px 0;
+    }
+
+    .grid{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:14px;
+      margin-top:10px;
+    }
+    @media (max-width: 980px){
+      .slide{padding:34px 24px}
+      .grid{grid-template-columns:1fr}
+      h1{font-size:2.35rem}
+      h2{font-size:1.75rem}
+      p, li{font-size:1.03rem}
+      .formula{font-size:1.25rem}
+    }
+
+    .box{
+      background:rgba(255,255,255,.05);
+      border:1px solid rgba(148,163,184,.18);
+      border-left:5px solid var(--secondary);
+      padding:14px 16px;
+      border-radius:16px;
+    }
+
+    .note{
+      background:rgba(56,189,248,.10);
+      border:1px solid rgba(56,189,248,.22);
+      border-left:5px solid var(--accent);
+      padding:14px 16px;
+      border-radius:16px;
+    }
+
+    table{
+      width:100%;
+      border-collapse:collapse;
+      margin-top:12px;
+      font-size:1.05rem;
+    }
+    th, td{
+      text-align:left;
+      padding:12px 10px;
+      border-bottom:1px solid var(--line);
+      vertical-align:top;
+    }
+    th{color:var(--text); font-weight:700}
+    td{color:var(--muted)}
+
+    pre{
+      background:#000;
+      color:#d1d5db;
+      padding:16px;
+      border-radius:14px;
+      overflow:auto;
+      font-family:"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size:.92rem;
+      line-height:1.55;
+      border:1px solid rgba(148,163,184,.18);
+      margin:12px 0 0;
+    }
+
+    .controls{
+      position:fixed;
+      left:50%;
+      transform:translateX(-50%);
+      bottom:18px;
+      display:flex;
+      gap:10px;
+      z-index:1000;
+      align-items:center;
+    }
+    button{
+      border:none;
+      background:var(--accent);
+      color:var(--bg);
+      padding:12px 18px;
+      border-radius:12px;
+      font-weight:800;
+      cursor:pointer;
+      transition:transform .15s ease, opacity .15s ease;
+      font-size:1rem;
+    }
+    button:hover{opacity:.92; transform:translateY(-1px)}
+    button:disabled{background:#475569; cursor:not-allowed; opacity:.85; transform:none}
+
+    .counter{
+      color:var(--muted);
+      font-weight:800;
+      font-size:1rem;
+      background:rgba(255,255,255,.05);
+      border:1px solid rgba(148,163,184,.18);
+      padding:10px 12px;
+      border-radius:12px;
+      min-width:92px;
+      text-align:center;
+    }
+
+    .kbd{
+      display:inline-block;
+      padding:2px 8px;
+      border-radius:8px;
+      border:1px solid rgba(148,163,184,.22);
+      background:rgba(0,0,0,.25);
+      color:var(--text);
+      font-weight:700;
+      font-size:.95rem;
+    }
+
+    .chart-wrap{
+      height:360px;
+      width:100%;
+      margin-top:12px;
+      background:rgba(15,23,42,.35);
+      border:1px solid rgba(148,163,184,.18);
+      border-radius:16px;
+      padding:12px;
+    }
+
+    .two-charts{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:14px;
+      margin-top:12px;
+    }
+    @media (max-width: 980px){
+      .two-charts{grid-template-columns:1fr}
+      .chart-wrap{height:320px}
+    }
+  </style>
+</head>
+
+<body>
+  <div class="progress" id="progress"></div>
+
+  <div class="slide-container">
+
+    <!-- 1 -->
+    <section class="slide active">
+      <div style="text-align:center; margin-top:70px;">
+        <span class="badge">Matematika / Statistika</span>
+        <h1>Linearna regresija</h1>
+        <p style="max-width:820px; margin:12px auto 0;">
+          Modelovanje odnosa između dve promenljive i predviđanje pomoću prave.
+        </p>
+        <p class="subtle" style="margin-top:34px;">
+          Navigacija: <span class="kbd">←</span> <span class="kbd">→</span> ili dugmad dole. (Slajdovi imaju skrol ako je potrebno.)
+        </p>
+      </div>
+
+      <div class="note" style="margin-top:34px;">
+        <strong>Teme prezentacije:</strong>
+        definicija regresije, formule \(y=ax+b\) i forma iz zbirke, kovarijacija i uzoračka kovarijacija \(K_{xy}\),
+        predviđanje pomoću prave, metoda najmanjih kvadrata (OLS) i šta se minimizuje.
+      </div>
+    </section>
+
+    <!-- 2 -->
+    <section class="slide">
+      <h2>Plan i ciljevi</h2>
+      <p>
+        Cilj linearne regresije je da se, na osnovu skupa podataka \((x_i,y_i)\), pronađe jednačina prave koja najbolje
+        opisuje trend i omogućava procenu (predviđanje) vrednosti \(y\) za nove vrednosti \(x\).
+      </p>
+
+      <div class="box">
+        <strong>Šta treba umeti objasniti:</strong>
+        <ul>
+          <li>šta je linearna regresija i zašto se koristi (trend + predviđanje),</li>
+          <li>koja je osnovna formula i šta znače parametri,</li>
+          <li>šta je kovarijacija i šta je uzoračka kovarijacija \(K_{xy}\) (razlika \(N\) naspram \(n-1\)),</li>
+          <li>kako se dobija prava (OLS) i koju veličinu minimizuje,</li>
+          <li>kako se pravi predviđanje: za dato \(x\) očitava se \(\hat{y}\) sa prave.</li>
+        </ul>
+      </div>
+
+      <p class="subtle">
+        Napomena: u praksi se parametri računaju automatski, ali je za razumevanje važno znati ideju i osnovne formule.
+      </p>
+    </section>
+
+    <!-- 3 -->
+    <section class="slide">
+      <h2>Šta je linearna regresija (intuicija)</h2>
+      <p>
+        Zamislimo da su podaci predstavljeni kao tačke na koordinatnom sistemu (scatter plot). Ako se tačke “uglavnom”
+        raspoređuju duž nekog pravca, to sugeriše približno linearnu vezu između promenljivih.
+      </p>
+
+      <div class="grid">
+        <div class="box">
+          <strong>\(x\) (nezavisna promenljiva)</strong><br>
+          <span class="subtle">ulaz / objašnjavajuća promenljiva (npr. broj sati učenja)</span>
+        </div>
+        <div class="box">
+          <strong>\(y\) (zavisna promenljiva)</strong><br>
+          <span class="subtle">izlaz / odgovor (npr. ocena na testu)</span>
+        </div>
+      </div>
+
+      <p>
+        Regresija pokušava da pronađe pravu koja je “najbliža” svim tačkama u celini. Kada se ta prava pronađe,
+        postaje model: za dato \(x\) daje procenu \(\hat{y}\).
+      </p>
+
+      <div class="note">
+        <strong>Važno:</strong> regresija ne “pogađa” tačno svaku tačku — ona opisuje prosečan trend i daje procenu,
+        a razlike između tačaka i prave predstavljaju greške (reziduale).
+      </div>
+    </section>
+
+    <!-- 4 -->
+    <section class="slide">
+      <h2>Osnovna jednačina regresije</h2>
+      <p>
+        Najčešće se koristi model prave:
+      </p>
+      <div class="formula">\[ \hat{y} = ax + b \]</div>
+
+      <div class="grid">
+        <div class="box">
+          <strong>\(a\) — nagib (slope)</strong>
+          <p class="subtle">
+            Koliko se \(\hat{y}\) promeni kada se \(x\) poveća za 1.
+            Ako je \(a>0\) model raste, ako je \(a<0\) model opada.
+          </p>
+        </div>
+        <div class="box">
+          <strong>\(b\) — presek (intercept)</strong>
+          <p class="subtle">
+            Vrednost \(\hat{y}\) kada je \(x=0\) (tačka gde prava seče \(y\)-osu).
+          </p>
+        </div>
+      </div>
+
+      <p>
+        Simbol \(\hat{y}\) označava “predviđenu/procenjenu” vrednost, da bi se razlikovala od stvarne vrednosti \(y\).
+      </p>
+    </section>
+
+    <!-- 5 -->
+    <section class="slide">
+      <h2>Forma iz zbirke (devijacije od sredine)</h2>
+      <p>
+        U zbirkama se često koristi zapis preko odstupanja od srednjih vrednosti \(\bar{x}\) i \(\bar{y}\). Taj zapis je:
+      </p>
+      <div class="formula">\[ y - \bar{y} = \frac{K_{xy}}{S_x^2}(x - \bar{x}) \]</div>
+
+      <p>
+        Ova jednačina je ekvivalentna obliku \(\hat{y}=ax+b\). Iz nje se vidi da je:
+      </p>
+      <div class="box">
+        <ul>
+          <li><strong>Nagib:</strong> \(\displaystyle a=\frac{K_{xy}}{S_x^2}\)</li>
+          <li><strong>Presek:</strong> \(\displaystyle b=\bar{y}-a\bar{x}\)</li>
+        </ul>
+      </div>
+
+      <p class="subtle">
+        Ideja devijacionog oblika: posmatra se koliko je \(x\) udaljen od proseka \(\bar{x}\), pa se na osnovu toga
+        procenjuje koliko je \(y\) udaljen od proseka \(\bar{y}\).
+      </p>
+    </section>
+
+    <!-- 6 -->
+    <section class="slide">
+      <h2>Kovarijacija: značenje i znak</h2>
+      <p>
+        Kovarijacija meri da li se dve promenljive menjaju “u istom smeru” ili “u suprotnom smeru”.
+        Suština je u proizvodu odstupanja: \((x_i-\text{prosek})(y_i-\text{prosek})\).
+      </p>
+
+      <div class="grid">
+        <div class="note">
+          <strong>Ako je kovarijacija pozitivna:</strong>
+          <p class="subtle">
+            Kada je \(x\) iznad proseka, \(y\) je često iznad proseka (i obrnuto). Trend je rastući.
+          </p>
+        </div>
+        <div class="note">
+          <strong>Ako je kovarijacija negativna:</strong>
+          <p class="subtle">
+            Kada je \(x\) iznad proseka, \(y\) je često ispod proseka. Trend je opadajući.
+          </p>
+        </div>
+      </div>
+
+      <div class="box" style="margin-top:12px;">
+        <strong>Važno:</strong> sama kovarijacija zavisi od jedinica mere (npr. godine i dinari), pa može biti “velika”
+        ili “mala” samo zbog skale. Zbog toga se često koristi i korelacija (standardizovana kovarijacija).
+      </div>
+    </section>
+
+    <!-- 7 -->
+    <section class="slide">
+      <h2>Kovarijacija vs. uzoračka kovarijacija \(K_{xy}\)</h2>
+      <p>
+        U statistici se razlikuje kovarijacija populacije (kada postoje podaci za sve članove) i uzoračka kovarijacija
+        (kada se radi sa uzorkom). U školskim zadacima se gotovo uvek radi sa uzorkom.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Vrsta</th>
+            <th>Kada se koristi</th>
+            <th>Formula</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Populaciona kovarijacija</strong></td>
+            <td>cela populacija (ukupno \(N\) podataka)</td>
+            <td>\(\displaystyle \mathrm{Cov}(X,Y)=\frac{1}{N}\sum_{i=1}^{N}(x_i-\mu_x)(y_i-\mu_y)\)</td>
+          </tr>
+          <tr>
+            <td><strong>Uzoračka kovarijacija</strong> \(K_{xy}\)</td>
+            <td>uzorak (ukupno \(n\) podataka)</td>
+            <td>\(\displaystyle K_{xy}=\frac{1}{n-1}\sum_{i=1}^{n}(x_i-\bar{x})(y_i-\bar{y})\)</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="note" style="margin-top:12px;">
+        <strong>Zašto \(n-1\)?</strong>
+        <p class="subtle">
+          Deljenje sa \(n-1\) (Besselova korekcija) daje nepristrasniju procenu kovarijacije populacije kada se
+          procenjuje na osnovu uzorka.
+        </p>
+      </div>
+    </section>
+
+    <!-- 8 -->
+    <section class="slide">
+      <h2>Uzorčana varijansa \(S_x^2\) (i zašto je potrebna)</h2>
+      <p>
+        Varijansa meri “rasipanje” vrednosti promenljive oko srednje vrednosti. Za \(x\) se koristi:
+      </p>
+      <div class="formula">\[ S_x^2=\frac{1}{n-1}\sum_{i=1}^{n}(x_i-\bar{x})^2 \]</div>
+
+      <div class="box">
+        <strong>Uloga u regresiji:</strong>
+        <ul>
+          <li>\(S_x^2\) govori koliko se \(x\) uopšte menja u podacima.</li>
+          <li>Nagib \(a=\dfrac{K_{xy}}{S_x^2}\) raste ako je veza \(x\)-\(y\) jaka (veliki \(K_{xy}\)), a opada ako je \(x\) jako rasut (veliki \(S_x^2\)).</li>
+        </ul>
+      </div>
+
+      <p class="subtle">
+        Standardna devijacija je \(S_x=\sqrt{S_x^2}\). (U korelaciji se koriste standardne devijacije.)
+      </p>
+    </section>
+
+    <!-- 9 -->
+    <section class="slide">
+      <h2>Kako se dobijaju \(a\) i \(b\) iz podataka</h2>
+      <p>
+        Kada se računa regresija “ručno” u školi, najpraktičnije je koristiti devijacionu formu i zatim izvesti \(a\) i \(b\).
+      </p>
+
+      <div class="grid">
+        <div class="note">
+          <strong>Nagib</strong>
+          <div class="formula" style="margin:10px 0 0;">\[\displaystyle a=\frac{K_{xy}}{S_x^2}\]</div>
+          <p class="subtle">
+            Nagib zavisi od toga koliko zajedno odstupaju \(x\) i \(y\) (kovarijacija) i koliko je \(x\) rasut (varijansa).
+          </p>
+        </div>
+        <div class="note">
+          <strong>Presek</strong>
+          <div class="formula" style="margin:10px 0 0;">\[\displaystyle b=\bar{y}-a\bar{x}\]</div>
+          <p class="subtle">
+            Kada je poznat nagib, presek se dobija tako da prava “prođe kroz” tačku \((\bar{x},\bar{y})\).
+          </p>
+        </div>
+      </div>
+
+      <p class="subtle">
+        Svojstvo: regresiona prava uvek prolazi kroz tačku sredina \((\bar{x},\bar{y})\) za uzorak.
+      </p>
+    </section>
+
+    <!-- 10 -->
+    <section class="slide">
+      <h2>Reziduali (greške) i oznake</h2>
+      <p>
+        Za svaku tačku postoji stvarna vrednost \(y_i\) i predviđena vrednost \(\hat{y}_i\). Njihova razlika je rezidual:
+      </p>
+      <div class="formula">\[ e_i = y_i - \hat{y}_i \]</div>
+
+      <div class="box">
+        <strong>Tumačenje:</strong>
+        <ul>
+          <li>\(e_i>0\): tačka je iznad prave (model potcenjuje).</li>
+          <li>\(e_i<0\): tačka je ispod prave (model precenjuje).</li>
+          <li>\(|e_i|\): “udaljenost” stvarne vrednosti od predviđanja (u jedinicama \(y\)).</li>
+        </ul>
+      </div>
+
+      <p class="subtle">
+        Ideja OLS metode: pronaći pravu koja pravi “najmanju ukupnu grešku” u smislu kvadrata reziduala.
+      </p>
+    </section>
+
+    <!-- 11 -->
+    <section class="slide">
+      <h2>Metoda najmanjih kvadrata (OLS): šta se minimizuje</h2>
+      <p>
+        OLS bira parametre \(a\) i \(b\) tako da suma kvadrata grešaka bude najmanja:
+      </p>
+      <div class="formula">\[ \mathrm{SSE}=\sum_{i=1}^{n}(y_i-\hat{y}_i)^2 \rightarrow \min \]</div>
+
+      <div class="grid">
+        <div class="box">
+          <strong>Zašto kvadrati?</strong>
+          <ul>
+            <li>greške iznad i ispod prave se ne poništavaju,</li>
+            <li>veće greške se jače kažnjavaju (kvadrat brzo raste),</li>
+            <li>dobija se matematički “lep” problem sa jedinstvenim rešenjem (u tipičnom slučaju).</li>
+          </ul>
+        </div>
+        <div class="box">
+          <strong>Šta je \(\hat{y}_i\)?</strong>
+          <p class="subtle">
+            \(\hat{y}_i=ax_i+b\). Dakle SSE zavisi od \(a\) i \(b\), i OLS traži one vrednosti koje daju minimalnu SSE.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 12 -->
+    <section class="slide">
+      <h2>OLS: ideja “normalnih jednačina” (kratak pregled)</h2>
+      <p>
+        Kada se minimizuje SSE po \(a\) i \(b\), dobijaju se uslovi (normalne jednačine). Bez detaljnog izvoda,
+        važna posledica je:
+      </p>
+
+      <div class="box">
+        <ul>
+          <li>Regresiona prava prolazi kroz \((\bar{x},\bar{y})\).</li>
+          <li>Nagib se može zapisati kao \(\displaystyle a=\frac{\sum (x_i-\bar{x})(y_i-\bar{y})}{\sum (x_i-\bar{x})^2}\), što je isto kao \(\displaystyle a=\frac{K_{xy}}{S_x^2}\).</li>
+        </ul>
+      </div>
+
+      <div class="note" style="margin-top:12px;">
+        <strong>Intuicija izvoda:</strong>
+        <p class="subtle">
+          Minimizacija znači da je “najbolja” prava ona kod koje se ukupna kvadratna greška ne može dodatno smanjiti
+          malim pomeranjem nagiba ili preseka.
+        </p>
+      </div>
+    </section>
+
+    <!-- 13 -->
+    <section class="slide">
+      <h2>Algoritam računanja u školi (koraci)</h2>
+      <p>
+        Kada su dati podaci \((x_i,y_i)\), parametri se mogu dobiti ovim redosledom:
+      </p>
+
+      <div class="box">
+        <ol style="margin:0; padding-left:20px;">
+          <li>Izračunati sredine: \(\bar{x}\) i \(\bar{y}\).</li>
+          <li>Izračunati uzoračku kovarijaciju \(K_{xy}\).</li>
+          <li>Izračunati uzoračku varijansu \(S_x^2\).</li>
+          <li>Izračunati nagib: \(\displaystyle a=\frac{K_{xy}}{S_x^2}\).</li>
+          <li>Izračunati presek: \(\displaystyle b=\bar{y}-a\bar{x}\).</li>
+          <li>Model: \(\hat{y}=ax+b\). Predviđanje: ubaciti \(x\) u model.</li>
+        </ol>
+      </div>
+
+      <p class="subtle">
+        Ovi koraci direktno prate formu iz zbirke i jasno pokazuju kako se dolazi do prave i predviđanja.
+      </p>
+    </section>
+
+    <!-- 14 -->
+    <section class="slide">
+      <h2>Rešen primer (1): podaci i sredine</h2>
+      <p><strong>Podaci:</strong> \(x=[1,2,3]\), \(y=[3,5,7]\). Ovo je idealan primer gde je veza potpuno linearna.</p>
+
+      <div class="grid">
+        <div class="box">
+          <strong>Korak 1: sredine</strong><br><br>
+          \(\displaystyle \bar{x}=\frac{1+2+3}{3}=2\)<br>
+          \(\displaystyle \bar{y}=\frac{3+5+7}{3}=5\)
+        </div>
+        <div class="note">
+          <strong>Očekivanje:</strong>
+          <p class="subtle">
+            Pošto \(y\) raste približno za 2 kada \(x\) poraste za 1, očekivani nagib bi trebalo da bude oko \(2\).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 15 -->
+    <section class="slide">
+      <h2>Rešen primer (2): \(K_{xy}\), \(S_x^2\), \(a\), \(b\)</h2>
+      <p>
+        Računa se uzoračka kovarijacija:
+      </p>
+      <div class="box">
+        \[
+        K_{xy}=\frac{(1-2)(3-5)+(2-2)(5-5)+(3-2)(7-5)}{3-1}
+        \]
+        \[
+        K_{xy}=\frac{(-1)(-2)+(0)(0)+(1)(2)}{2}=\frac{2+0+2}{2}=\mathbf{2}
+        \]
+      </div>
+
+      <p style="margin-top:10px;">
+        Računa se uzoračka varijansa za \(x\):
+      </p>
+      <div class="box">
+        \[
+        S_x^2=\frac{(1-2)^2+(2-2)^2+(3-2)^2}{3-1}
+        =\frac{1+0+1}{2}=\mathbf{1}
+        \]
+      </div>
+
+      <div class="note" style="margin-top:12px;">
+        \[
+        a=\frac{K_{xy}}{S_x^2}=\frac{2}{1}=2,\qquad b=\bar{y}-a\bar{x}=5-2\cdot2=1
+        \]
+        \[
+        \Rightarrow\quad \hat{y}=2x+1
+        \]
+      </div>
+    </section>
+
+    <!-- 16 -->
+    <section class="slide">
+      <h2>Predviđanje pomoću prave + tumačenje</h2>
+      <p>
+        Kada je model \(\hat{y}=2x+1\), predviđanje se dobija ubacivanjem vrednosti \(x\).
+      </p>
+
+      <div class="formula">\[ x=4 \Rightarrow \hat{y}=2\cdot4+1=\mathbf{9} \]</div>
+
+      <div class="box">
+        <strong>Tumačenje nagiba:</strong>
+        <p class="subtle">
+          Nagib \(a=2\) znači: kada se \(x\) poveća za 1, predviđena vrednost \(\hat{y}\) raste za 2 (u proseku).
+        </p>
+      </div>
+
+      <div class="note" style="margin-top:12px;">
+        <strong>Oprez (ekstrapolacija):</strong>
+        <p class="subtle">
+          Predviđanja su pouzdanija za \(x\) vrednosti “slične” onima u uzorku. Predviđanje daleko van opsega podataka
+          (npr. ako su \(x\) bili 1–3, a traži se 100) može biti nepouzdano.
+        </p>
+      </div>
+    </section>
+
+    <!-- 17 -->
+    <section class="slide">
+      <h2>Graf: tačke + OLS prava (primer 1)</h2>
+      <p>
+        Grafički prikaz pomaže da se vidi kako prava prolazi kroz trend i kako se predviđanje očitava sa prave.
+        Za ovaj primer dobijena prava je tačno \(\hat{y}=2x+1\).
+      </p>
+
+      <div class="chart-wrap">
+        <canvas id="chart1"></canvas>
+      </div>
+
+      <div class="subtle" style="margin-top:10px;">
+        Na grafiku: plave tačke su podaci, roze linija je regresiona prava (OLS).
+      </div>
+    </section>
+
+    <!-- 18 -->
+    <section class="slide">
+      <h2>Primer 2: “realniji” podaci (sa šumom)</h2>
+      <p>
+        U realnim situacijama podaci nisu savršeno na jednoj pravoj. Regresija tada daje pravu koja je “najbolji kompromis”
+        u smislu najmanjih kvadrata.
+      </p>
+
+      <div class="grid">
+        <div class="box">
+          <strong>Podaci (primer):</strong>
+          <p class="subtle" style="margin:8px 0 0;">
+            \(x = 1,2,3,4,5,6,7,8\)<br>
+            \(y \approx 2.2, 2.9, 3.7, 4.1, 5.2, 5.8, 6.4, 7.3\)
+          </p>
+        </div>
+        <div class="note">
+          <strong>Rezultat (računato OLS):</strong>
+          <p class="subtle" style="margin:8px 0 0;">
+            \(\hat{y} \approx \)<span id="ex2eq" style="color:var(--text); font-weight:800;">(računanje...)</span><br>
+            Nagib \(a\) = <span id="ex2a" style="color:var(--text); font-weight:800;">?</span>,
+            presek \(b\) = <span id="ex2b" style="color:var(--text); font-weight:800;">?</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="chart-wrap">
+        <canvas id="chart2"></canvas>
+      </div>
+
+      <p class="subtle">
+        Ovaj graf pokazuje tipičan slučaj: tačke “šire” oko prave, a OLS bira pravu koja minimizuje SSE.
+      </p>
+    </section>
+
+    <!-- 19 -->
+    <section class="slide">
+      <h2>Korelacija i veza sa regresijom (dopuna)</h2>
+      <p>
+        Kovarijacija zavisi od skale, pa se uvodi korelacioni koeficijent \(r\), koji je uvek između \(-1\) i \(1\).
+        On meri jačinu linearne veze.
+      </p>
+
+      <div class="formula">\[ r=\frac{K_{xy}}{S_x\cdot S_y} \]</div>
+
+      <div class="box">
+        <strong>Kratko tumačenje:</strong>
+        <ul>
+          <li>\(r\approx 1\): jaka pozitivna linearna veza.</li>
+          <li>\(r\approx -1\): jaka negativna linearna veza.</li>
+          <li>\(r\approx 0\): nema jasne linearne veze (regresija slabo predviđa).</li>
+        </ul>
+      </div>
+
+      <div class="note" style="margin-top:12px;">
+        <strong>Korisna veza (jedna od standardnih formula):</strong>
+        <p class="subtle">
+          Nagib se može povezati sa korelacijom: \(\displaystyle a=r\cdot \frac{S_y}{S_x}\).
+          (Ovo pokazuje da je nagib veći kada je veza jača i kada se \(y\) menja “brže” u odnosu na \(x\).)
+        </p>
+      </div>
+    </section>
+
+    <!-- 20 -->
+    <section class="slide">
+      <h2>Uticaj autlajera (izdvojenih tačaka) + zadaci</h2>
+      <p>
+        Autlajer (tačka daleko od ostalih) može značajno promeniti regresionu pravu, posebno ako ima “velik” \(x\)
+        (to se zove velika poluga / leverage). Zbog toga se u praksi proveravaju reziduali i grafici.
+      </p>
+
+      <div class="two-charts">
+        <div class="chart-wrap">
+          <canvas id="chart3"></canvas>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chart4"></canvas>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-top:12px;">
+        <div class="box">
+          <strong>Zadaci za vežbu (kratko):</strong>
+          <ol style="margin:0; padding-left:20px;">
+            <li>Za \(x=[1,2,3,4]\), \(y=[2,3,5,4]\) izračunati \(\bar{x},\bar{y},K_{xy},S_x^2,a,b\).</li>
+            <li>Za dobijenu pravu iz (1) predvideti \(\hat{y}\) za \(x=5\).</li>
+            <li>Dodati jednu tačku (autlajer) npr. \((10, 20)\) i uporediti kako se menja prava.</li>
+          </ol>
+        </div>
+        <div class="note">
+          <strong>Zaključak:</strong>
+          <p class="subtle" style="margin:8px 0 0;">
+            Linearna regresija pravi model \(\hat{y}=ax+b\) tako što minimizuje
+            \(\sum (y_i-\hat{y}_i)^2\). U školskoj formi nagib je
+            \(\displaystyle a=\frac{K_{xy}}{S_x^2}\), a presek \(b=\bar{y}-a\bar{x}\).
+            Predviđanje se dobija jednostavno: ubaci se \(x\) i dobije \(\hat{y}\).
+          </p>
+        </div>
+      </div>
+
+      <p class="subtle" style="margin-top:12px;">
+        Kraj prezentacije.
+      </p>
+    </section>
+
+  </div>
+
+  <div class="controls">
+    <button id="prevBtn" type="button">Prethodni</button>
+    <div class="counter" id="counter">1 / 20</div>
+    <button id="nextBtn" type="button">Sledeći</button>
+  </div>
+
+  <script>
+    // KaTeX auto-render
+    document.addEventListener("DOMContentLoaded", () => {
+      if (window.renderMathInElement) {
+        window.renderMathInElement(document.body, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "\\[", right: "\\]", display: true },
+            { left: "\\(", right: "\\)", display: false },
+          ],
+          throwOnError: false
+        });
+      }
+    });
+
+    // Slideshow
+    let currentSlide = 0;
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    const progress = document.getElementById("progress");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const counter = document.getElementById("counter");
+
+    function updateUI() {
+      slides.forEach((s, i) => s.classList.toggle("active", i === currentSlide));
+      prevBtn.disabled = currentSlide === 0;
+      nextBtn.disabled = currentSlide === slides.length - 1;
+      progress.style.width = (((currentSlide + 1) / slides.length) * 100) + "%";
+      counter.textContent = `${currentSlide + 1} / ${slides.length}`;
+    }
+
+    function go(delta) {
+      const next = currentSlide + delta;
+      if (next < 0 || next >= slides.length) return;
+      currentSlide = next;
+      updateUI();
+    }
+
+    prevBtn.addEventListener("click", () => go(-1));
+    nextBtn.addEventListener("click", () => go(1));
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") go(1);
+      if (e.key === "ArrowLeft") go(-1);
+    });
+
+    updateUI();
+
+    // OLS helper (slope/intercept)
+    function ols(points) {
+      const n = points.length;
+      const xBar = points.reduce((s,p)=>s+p.x,0)/n;
+      const yBar = points.reduce((s,p)=>s+p.y,0)/n;
+
+      let num = 0; // Σ(x-x̄)(y-ȳ)
+      let den = 0; // Σ(x-x̄)^2
+      for (const p of points) {
+        const dx = p.x - xBar;
+        num += dx * (p.y - yBar);
+        den += dx * dx;
+      }
+      const a = num / den;
+      const b = yBar - a*xBar;
+      return { a, b, xBar, yBar };
+    }
+
+    function lineFrom(points, pad=0.5) {
+      const xs = points.map(p=>p.x);
+      const minX = Math.min(...xs) - pad;
+      const maxX = Math.max(...xs) + pad;
+      const {a,b} = ols(points);
+      return {
+        a, b,
+        line: [
+          {x:minX, y:a*minX+b},
+          {x:maxX, y:a*maxX+b}
+        ]
+      };
+    }
+
+    // Chart 1 (perfect line)
+    const p1 = [{x:1,y:3},{x:2,y:5},{x:3,y:7}];
+    const fit1 = lineFrom(p1, 0.5);
+
+    new Chart(document.getElementById("chart1"), {
+      type: "scatter",
+      data: {
+        datasets: [
+          {
+            label: "Podaci",
+            data: p1,
+            backgroundColor: "#38bdf8",
+            pointRadius: 7
+          },
+          {
+            label: "Regresiona prava (OLS)",
+            data: fit1.line,
+            type: "line",
+            borderColor: "#f472b6",
+            borderWidth: 4,
+            pointRadius: 0
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { grid: { color: "rgba(148,163,184,.22)" }, ticks: { color: "#94a3b8" } },
+          y: { grid: { color: "rgba(148,163,184,.22)" }, ticks: { color: "#94a3b8" } }
+        },
+        plugins: { legend: { labels: { color: "#f8fafc" } } }
+      }
+    });
+
+    // Chart 2 (noisy example)
+    const p2 = [
+      {x:1,y:2.2},{x:2,y:2.9},{x:3,y:3.7},{x:4,y:4.1},
+      {x:5,y:5.2},{x:6,y:5.8},{x:7,y:6.4},{x:8,y:7.3}
+    ];
+    const fit2 = lineFrom(p2, 0.5);
+
+    // Fill computed equation text
+    const a2 = fit2.a, b2 = fit2.b;
+    document.getElementById("ex2a").textContent = a2.toFixed(3);
+    document.getElementById("ex2b").textContent = b2.toFixed(3);
+    document.getElementById("ex2eq").textContent = `${a2.toFixed(3)}x + ${b2.toFixed(3)}`;
+
+    new Chart(document.getElementById("chart2"), {
+      type: "scatter",
+      data: {
+        datasets: [
+          {
+            label: "Podaci (sa šumom)",
+            data: p2,
+            backgroundColor: "#38bdf8",
+            pointRadius: 6
+          },
+          {
+            label: "Regresiona prava (OLS)",
+            data: fit2.line,
+            type: "line",
+            borderColor: "#f472b6",
+            borderWidth: 4,
+            pointRadius: 0
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { grid: { color: "rgba(148,163,184,.22)" }, ticks: { color: "#94a3b8" } },
+          y: { grid: { color: "rgba(148,163,184,.22)" }, ticks: { color: "#94a3b8" } }
+        },
+        plugins: { legend: { labels: { color: "#f8fafc" } } }
+      }
+    });
+
+    // Charts 3 & 4 (outlier effect)
+    const base = [
+      {x:1,y:2.1},{x:2,y:2.9},{x:3,y:3.2},{x:4,y:4.1},{x:5,y:4.8},{x:6,y:6.2}
+    ];
+    const outlier = {x:10, y:2.0}; // strong leverage, pulls line
+
+    const fitBase = lineFrom(base, 0.8);
+    const withOutlier = base.concat([outlier]);
+    const fitWith = lineFrom(withOutlier, 0.8);
+
+    new Chart(document.getElementById("chart3"), {
+      type: "scatter",
+      data: {
+        datasets: [
+          { label:"Podaci (bez autlajera)", data: base, backgroundColor:"#38bdf8", pointRadius:6 },
+          { label:"OLS prava", data: fitBase.line, type:"line", borderColor:"#f472b6", borderWidth:4, pointRadius:0 }
+        ]
+      },
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        plugins:{ legend:{ labels:{ color:"#f8fafc" } } },
+        scales:{
+          x:{ grid:{ color:"rgba(148,163,184,.22)" }, ticks:{ color:"#94a3b8" } },
+          y:{ grid:{ color:"rgba(148,163,184,.22)" }, ticks:{ color:"#94a3b8" } }
+        }
+      }
+    });
+
+    new Chart(document.getElementById("chart4"), {
+      type: "scatter",
+      data: {
+        datasets: [
+          { label:"Podaci (sa autlajerom)", data: withOutlier, backgroundColor:"#38bdf8", pointRadius:6 },
+          { label:"Autlajer", data: [outlier], backgroundColor:"#fbbf24", pointRadius:8 },
+          { label:"OLS prava", data: fitWith.line, type:"line", borderColor:"#f472b6", borderWidth:4, pointRadius:0 }
+        ]
+      },
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        plugins:{ legend:{ labels:{ color:"#f8fafc" } } },
+        scales:{
+          x:{ grid:{ color:"rgba(148,163,184,.22)" }, ticks:{ color:"#94a3b8" } },
+          y:{ grid:{ color:"rgba(148,163,184,.22)" }, ticks:{ color:"#94a3b8" } }
+        }
+      }
+    });
+  </script>
+</body>
+</html>

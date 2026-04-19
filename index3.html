@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RE: Linearna Regresija</title>
+    
+    <!-- Biblioteke -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body, {delimiters: [ {left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false} ]});"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700&family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/particles.js/2.0.0/particles.min.js"></script>
+
+    <style>
+        :root {
+            --bg: #000000;
+            --accent-cyan: #00f6ff;
+            --accent-magenta: #ff00ff;
+            --text: #ffffff;
+            --text-dim: #a9b8d2;
+            --slide-bg: rgba(16, 24, 48, 0.6);
+            --slide-border: rgba(0, 246, 255, 0.3);
+        }
+        * { box-sizing: border-box; }
+        html, body {
+            height: 100%;
+            width: 100%;
+            margin: 0;
+            overflow: hidden;
+            background: var(--bg);
+            font-family: 'Roboto', sans-serif;
+        }
+
+        #particles-js {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        
+        .aurora {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 0;
+        }
+
+        .aurora::before, .aurora::after {
+            content: '';
+            position: absolute;
+            width: 800px; height: 800px;
+            background: radial-gradient(circle, var(--accent-cyan), transparent 60%);
+            opacity: 0.15;
+            filter: blur(100px);
+            border-radius: 50%;
+            animation: move-aurora 20s infinite linear;
+        }
+
+        .aurora::after {
+            background: radial-gradient(circle, var(--accent-magenta), transparent 60%);
+            animation-name: move-aurora-2;
+            animation-delay: -10s;
+        }
+
+        @keyframes move-aurora {
+            0% { transform: translate(-20%, -20%) scale(1); }
+            50% { transform: translate(20%, 30%) scale(1.2); }
+            100% { transform: translate(-20%, -20%) scale(1); }
+        }
+
+        @keyframes move-aurora-2 {
+            0% { transform: translate(20%, 20%) scale(1.2); }
+            50% { transform: translate(-30%, -40%) scale(1); }
+            100% { transform: translate(20%, 20%) scale(1.2); }
+        }
+        
+        .scene {
+            height: 100vh;
+            width: 100vw;
+            perspective: 2000px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            z-index: 2;
+        }
+
+        .carousel {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            transform-style: preserve-3d;
+            transition: transform 1s cubic-bezier(0.77, 0, 0.175, 1);
+        }
+
+        .slide {
+            position: absolute;
+            width: 1000px;
+            height: 650px;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            
+            background: var(--slide-bg);
+            border: 1px solid var(--slide-border);
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            padding: 40px 50px;
+            overflow-y: auto;
+            color: var(--text);
+            transition: opacity 1s, transform 1s;
+        }
+
+        h1, h2 { font-family: 'Orbitron', sans-serif; text-shadow: 0 0 10px var(--accent-cyan), 0 0 20px var(--accent-cyan); }
+        h1 { font-size: 3.5rem; color: var(--accent-cyan); }
+        h2 { font-size: 2.2rem; margin-top: 0; border-bottom: 2px solid var(--accent-cyan); padding-bottom: 15px; }
+        p, li { font-size: 1.1rem; line-height: 1.8; color: var(--text-dim); }
+        strong { color: var(--accent-magenta); text-shadow: 0 0 8px var(--accent-magenta); font-weight: 700; }
+        
+        .formula-box {
+            font-size: 1.4rem; text-align: center;
+            padding: 20px;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid var(--slide-border);
+            border-radius: 15px; margin: 20px 0;
+        }
+
+        .controls {
+            position: fixed; bottom: 30px; left: 50%;
+            transform: translateX(-50%); display: flex; gap: 20px; z-index: 1000;
+        }
+        button {
+            font-family: 'Orbitron', sans-serif;
+            background: transparent;
+            color: var(--accent-cyan);
+            border: 2px solid var(--accent-cyan);
+            padding: 12px 30px;
+            border-radius: 5px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: all 0.3s;
+            text-shadow: 0 0 5px var(--accent-cyan);
+            box-shadow: 0 0 10px 0 var(--accent-cyan) inset, 0 0 10px 0 var(--accent-cyan);
+        }
+        button:hover { background: var(--accent-cyan); color: var(--bg); }
+        button:disabled {
+            border-color: #475569; color: #475569;
+            text-shadow: none; box-shadow: none; cursor: not-allowed;
+        }
+
+        .progress-bar {
+            position: fixed; top: 0; left: 0; height: 5px;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-magenta));
+            box-shadow: 0 0 10px var(--accent-cyan), 0 0 20px var(--accent-magenta);
+            transition: width 1s cubic-bezier(0.77, 0, 0.175, 1);
+            z-index: 1000;
+        }
+    </style>
+</head>
+<body>
+
+<div id="particles-js"></div>
+<div class="aurora"></div>
+<div class="progress-bar" id="progress"></div>
+
+<div class="scene">
+    <div class="carousel" id="carousel">
+        
+        <!-- GENERATED SLIDES START -->
+        <div class="slide">
+            <div style="text-align: center; display: flex; flex-direction: column; justify-content: center; height: 100%;">
+                <h1>Linearna Regresija</h1>
+                <p style="font-size: 1.5rem;">[DECODING THE MATRIX OF DATA]</p>
+            </div>
+        </div>
+
+        <div class="slide">
+            <h2>Sadržaj Prezentacije</h2>
+            <ol style="font-size: 1.2rem; line-height: 2.2;">
+                <li>Uvod: Šta je linearna regresija i gde se koristi?</li>
+                <li>Osnovni koncept: Problem "najbolje linije".</li>
+                <li>Metoda najmanjih kvadrata (OLS) - Ključni princip.</li>
+                <li>Teorijske osnove: Varijansa, Kovarijansa i Korelacija.</li>
+                <li>Formula regresione prave (iz udžbenika).</li>
+                <li>Detaljan, rešen primer zadatka (korak po korak).</li>
+                <li>Pretpostavke modela i realne primene.</li>
+            </ol>
+        </div>
+
+        <div class="slide">
+            <h2>1. Uvod u Linearnu Regresiju</h2>
+            <p>Linearna regresija je fundamentalna statistička metoda koja se koristi za <strong>modeliranje i analizu odnosa između dve ili više promenljivih</strong>. Cilj je da se pronađe linearna funkcija (prava linija) koja najbolje opisuje kako jedna promenljiva (zavisna) zavisi od druge (nezavisne).</p>
+            <p>Jednostavno rečeno, pokušavamo da odgovorimo na pitanje: "Ako znamo vrednost $x$, koliku vrednost $y$ možemo očekivati?"</p>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 30px;">
+                <div><strong>Primer 1:</strong> Ako znamo <strong>kvadraturu stana ($x$)</strong>, možemo predvideti njegovu <strong>cenu ($y$)</strong>.</div>
+                <div><strong>Primer 2:</strong> Ako znamo <strong>broj sati učenja ($x$)</strong>, možemo predvideti <strong>ocenu na testu ($y$)</strong>.</div>
+            </div>
+        </div>
+        
+        <div class="slide">
+            <h2>2. Problem "Najbolje Linije"</h2>
+            <p>Kada imamo skup podataka, možemo nacrtati bezbroj linija. Kako odabrati onu koja je "najbolja"?</p>
+            <p>Naša intuicija nam govori da bi linija trebalo da bude što je moguće "bliže" svim tačkama podataka. Ali, šta "blizu" tačno znači u matematičkom smislu? Odgovor leži u merenju greške.</p>
+            <p>Svako vertikalno odstupanje tačke od linije predstavlja <strong>grešku</strong>, ili stručno, <strong>rezidual</strong>. Naš zadatak je da pronađemo liniju gde je ukupna greška minimalna.</p>
+        </div>
+
+        <div class="slide">
+            <h2>3. Metoda Najmanjih Kvadrata (OLS)</h2>
+            <p>OLS (Ordinary Least Squares) je dominantna metoda za pronalaženje najbolje linije. Princip je elegantan i moćan, a zasniva se na minimizaciji grešaka.</p>
+            <p><strong>Definicija reziduala (greške):</strong> $e_i = y_i - \hat{y}_i$ <br>Gde je $y_i$ stvarna vrednost, a $\hat{y}_i$ je vrednost na liniji za isti $x_i$.</p>
+            <p>Problem je što su neke greške pozitivne, a neke negativne, pa bi se njihov prost zbir mogao poništiti. Rešenje je da <strong>svaku grešku kvadriramo</strong>. Time sve greške postaju pozitivne, a veća odstupanja bivaju "strože kažnjena".</p>
+            <div class="formula-box">
+                <p>Cilj OLS metode je pronaći liniju za koju je <strong>suma kvadrata svih reziduala</strong> najmanja moguća: $$ \sum_{i=1}^{n} (y_i - \hat{y}_i)^2 \rightarrow \min $$</p>
+            </div>
+        </div>
+
+        <div class="slide">
+            <h2>4.1 Teorijska osnova: Srednja Vrednost</h2>
+            <p>Pre nego što možemo da merimo odnose, moramo znati centar naših podataka. Aritmetička sredina (ili prosek) je centralna tačka oko koje se podaci grupišu.</p>
+            <div class="formula-box">
+                <p>Srednja vrednost za uzorak: $$ \bar{x} = \frac{\sum_{i=1}^{n} x_i}{n} $$</p>
+            </div>
+            <p>Sve dalje mere, poput varijanse i kovarijanse, računaju se kao odstupanja od ove centralne vrednosti. Ona je fundamentalna referentna tačka.</p>
+        </div>
+
+        <div class="slide">
+            <h2>4.2 Teorijska osnova: Varijansa ($S^2$)</h2>
+            <p>Varijansa meri <strong>prosečno kvadratno odstupanje</strong> podataka od njihove srednje vrednosti. Drugim rečima, govori nam koliko su podaci "rasuti".</p>
+            <div class="formula-box">
+                <p>Uzorčana varijansa: $$ S_x^2 = \frac{\sum_{i=1}^{n} (x_i - \bar{x})^2}{n-1} $$</p>
+            </div>
+            <ul>
+                <li><strong>Mala varijansa:</strong> Podaci su grupisani blizu proseka.</li>
+                <li><strong>Velika varijansa:</strong> Podaci su veoma raštrkani.</li>
+            </ul>
+            <p>Deljenje sa $n-1$ (Beselova korekcija) se koristi kod uzoraka da bi se dobila nepristrasna procena varijanse cele populacije.</p>
+        </div>
+        
+        <div class="slide">
+            <h2>4.3 Teorijska osnova: Kovarijansa ($K_{xy}$)</h2>
+            <p>Kovarijansa je mera koja opisuje <strong>smer linearnog odnosa</strong> između dve promenljive. Ona nam govori da li se promenljive kreću u istom ili suprotnom smeru.</p>
+            <div class="formula-box">
+                <p>Uzorčana kovarijansa: $$ K_{xy} = \frac{\sum_{i=1}^{n} (x_i - \bar{x})(y_i - \bar{y})}{n-1} $$</p>
+            </div>
+            <ul>
+                <li>$K_{xy} > 0$: Pozitivna veza (obe promenljive teže da rastu zajedno).</li>
+                <li>$K_{xy} < 0$: Negativna veza (jedna raste, druga opada).</li>
+                <li>$K_{xy} \approx 0$: Nema linearne veze.</li>
+            </ul>
+        </div>
+
+        <div class="slide">
+            <h2>4.4 Teorijska osnova: Korelacija ($r$)</h2>
+            <p>Problem sa kovarijansom je što njena vrednost zavisi od mernih jedinica i može biti bilo koji broj. Zato uvodimo <strong>Pirsonov koeficijent korelacije ($r$)</strong>, koji je standardizovana verzija kovarijanse.</p>
+            <div class="formula-box">
+                 $$ r = \frac{K_{xy}}{S_x \cdot S_y} $$
+            </div>
+            <p>Vrednost $r$ je uvek između -1 i 1, što nam omogućava laku interpretaciju <strong>jačine</strong> veze:</p>
+            <ul>
+                <li>$r = 1$: Savršena pozitivna linearna veza.</li>
+                <li>$r = -1$: Savršena negativna linearna veza.</li>
+                <li>$r = 0$: Nema linearne veze.</li>
+                <li>$|r| > 0.7$: Jaka veza. $|r| < 0.3$: Slaba veza.</li>
+            </ul>
+        </div>
+
+        <div class="slide">
+            <h2>5.1 Formula Regresione Prave</h2>
+            <p>Najpoznatiji oblik jednačine prave je eksplicitni oblik, koji je intuitivan za razumevanje uloge nagiba i preseka.</p>
+            <div class="formula-box">
+                $$ \hat{y} = a \cdot x + b $$
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px;">
+                <div>
+                    <p><strong>$a$ - Nagib (Slope)</strong></p>
+                    <ul>
+                        <li>Predstavlja promenu na $y$-osi za svaku jedinicu promene na $x$-osi.</li>
+                        <li>Ako je $a=50$, za svaki 1 poen na $x$, $y$ se povećava za 50.</li>
+                    </ul>
+                </div>
+                <div>
+                    <p><strong>$b$ - Presek (Intercept)</strong></p>
+                    <ul>
+                        <li>Vrednost koju $\hat{y}$ ima kada je $x=0$.</li>
+                        <li>To je tačka gde regresiona linija seče $y$-osu.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        
+        <div class="slide">
+            <h2>5.2 Formula iz Udžbenika (Devijacioni oblik)</h2>
+            <p>U statističkim udžbenicima, formula se često prikazuje u obliku koji direktno koristi prethodno izračunate vrednosti srednjih vrednosti, kovarijanse i varijanse. Ovaj oblik je ključan za ručno izračunavanje.</p>
+            <div class="formula-box">
+                $$ y - \bar{y} = \frac{K_{xy}}{S_x^2} (x - \bar{x}) $$
+            </div>
+            <p>Ova formula je matematički ekvivalentna obliku $y = ax+b$. Lako se može pokazati da je:</p>
+            <ul>
+                <li>Nagib $a = \frac{K_{xy}}{S_x^2}$</li>
+                <li>Presek $b = \bar{y} - a \cdot \bar{x}$</li>
+            </ul>
+            <p>Ovo je formula koja se koristi u rešavanju zadataka.</p>
+        </div>
+
+        <div class="slide">
+            <h2>6. Rešen Primer: Postavka Zadatka</h2>
+            <p>Pređimo na konkretan primer. Imamo mali uzorak podataka o broju sati učenja ($x$) i ostvarenim poenima na testu ($y$).</p>
+            <p><strong>Zadatak:</strong> Na osnovu datih podataka, odrediti jednačinu regresione prave i predvideti broj poena za 4 sata učenja.</p>
+            <div class="formula-box" style="font-size: 1.2rem;">
+                <table style="width:100%; text-align:center;">
+                    <tr><td style="width:50%;"><strong>Sati učenja ($x$):</strong></td><td>1</td><td>2</td><td>3</td></tr>
+                    <tr><td><strong>Poeni na testu ($y$):</strong></td><td>3</td><td>5</td><td>7</td></tr>
+                </table>
+            </div>
+            <p>Pratićemo korake definisane teorijom kako bismo došli do rešenja.</p>
+        </div>
+
+        <div class="slide">
+            <h2>6. Rešen Primer: Korak 1 - Srednje Vrednosti</h2>
+            <p>Prvi korak je izračunavanje aritmetičkih sredina za obe promenljive. One su nam potrebne za sve dalje proračune.</p>
+            <div class="formula-box">
+                <p>Srednja vrednost za $x$: $$ \bar{x} = \frac{1 + 2 + 3}{3} = \frac{6}{3} = \mathbf{2} $$</p>
+                <p>Srednja vrednost za $y$: $$ \bar{y} = \frac{3 + 5 + 7}{3} = \frac{15}{3} = \mathbf{5} $$</p>
+            </div>
+            <p>Centralna tačka našeg skupa podataka je $(\bar{x}, \bar{y}) = (2, 5)$. Regresiona linija će uvek prolaziti kroz ovu tačku.</p>
+        </div>
+
+        <div class="slide">
+            <h2>6. Rešen Primer: Korak 2 - Kovarijansa ($K_{xy}$)</h2>
+            <p>Sada merimo da li se i kako $x$ i $y$ kreću zajedno. Koristimo formulu za uzoračku kovarijansu.</p>
+            <div class="formula-box" style="font-size: 1.2rem;">
+                $$ K_{xy} = \frac{\sum (x_i - \bar{x})(y_i - \bar{y})}{n-1} $$
+                $$ K_{xy} = \frac{(1-2)(3-5) + (2-2)(5-5) + (3-2)(7-5)}{3-1} $$
+                $$ K_{xy} = \frac{(-1)(-2) + (0)(0) + (1)(2)}{2} = \frac{4}{2} = \mathbf{2} $$
+            </div>
+            <p>Pošto je $K_{xy} = 2$ (pozitivna vrednost), potvrđujemo da postoji pozitivna linearna veza: kako raste broj sati učenja, rastu i poeni na testu.</p>
+        </div>
+
+        <div class="slide">
+            <h2>6. Rešen Primer: Korak 3 - Varijansa ($S_x^2$)</h2>
+            <p>Sledeći korak je izračunavanje rasipanja podataka nezavisne promenljive $x$ (sati učenja) oko njene srednje vrednosti.</p>
+            <div class="formula-box" style="font-size: 1.2rem;">
+                $$ S_x^2 = \frac{\sum (x_i - \bar{x})^2}{n-1} $$
+                $$ S_x^2 = \frac{(1-2)^2 + (2-2)^2 + (3-2)^2}{3-1} = \frac{1+1}{2} = \mathbf{1} $$
+            </div>
+            <p>Varijansa od 1 nam govori o rasponu naših ulaznih podataka.</p>
+        </div>
+        
+        <div class="slide">
+            <h2>6. Rešen Primer: Korak 4 - Sklapanje Jednačine</h2>
+            <p>Sada imamo sve potrebne komponente da sastavimo jednačinu regresije koristeći formulu iz udžbenika.</p>
+            <p>Podsetnik vrednosti: $\bar{x}=2$, $\bar{y}=5$, $K_{xy}=2$, $S_x^2=1$.</p>
+            <div class="formula-box">
+                $$ y - \bar{y} = \frac{K_{xy}}{S_x^2} (x - \bar{x}) \implies y - 5 = \frac{2}{1} (x - 2) $$
+            </div>
+            <p>Sređivanjem jednačine dobijamo eksplicitni oblik:</p>
+            <p>$y - 5 = 2x - 4 \implies y = 2x - 4 + 5 \implies \strong{y = 2x + 1}$</p>
+        </div>
+        
+        <div class="slide">
+            <h2>6. Rešen Primer: Korak 5 - Predviđanje</h2>
+            <p>Sa dobijenom jednačinom $y = 2x + 1$, sada imamo moćan alat za predviđanje. Odgovorimo na originalno pitanje: "Koliko poena se očekuje za 4 sata učenja?"</p>
+            <p>Jednostavno uvrstimo $x=4$ u našu jednačinu:</p>
+            <div class="formula-box">
+                $$ y = 2(4) + 1 = \mathbf{9} $$
+            </div>
+            <p><strong>Zaključak:</strong> Naš model predviđa da će student koji uči 4 sata ostvariti <strong>9 poena</strong> na testu.</p>
+        </div>
+
+        <div class="slide">
+            <h2>7. Vizuelizacija Rešenja</h2>
+            <p>Grafik je najbolji način da se razume rezultat. Prikazane su originalne tačke podataka i regresiona linija $y = 2x + 1$ koju smo izračunali.</p>
+            <div style="height: 400px; width: 100%; margin-top: 20px;">
+                <canvas id="regressionChart"></canvas>
+            </div>
+        </div>
+
+        <div class="slide">
+            <h2>8. Pretpostavke Linearnog Modela</h2>
+            <p>Da bi rezultati regresije bili validni i pouzdani, nekoliko ključnih pretpostavki mora biti zadovoljeno. Njihova provera je važan deo svake ozbiljne analize.</p>
+            <ul>
+                <li><strong>Linearnost:</strong> Odnos između $x$ i $y$ mora biti linearan.</li>
+                <li><strong>Nezavisnost reziduala:</strong> Greške (reziduali) moraju biti nezavisne jedna od druge.</li>
+                <li><strong>Homoskedastičnost:</strong> Varijansa reziduala mora biti konstantna duž cele linije. (Greške se ne smeju povećavati kako $x$ raste).</li>
+                <li><strong>Normalnost reziduala:</strong> Reziduali bi trebalo da prate normalnu (Gausovu) distribuciju.</li>
+            </ul>
+        </div>
+
+        <div class="slide">
+            <h2>9. Šira Primena</h2>
+            <p>Linearna regresija je, uprkos svojoj jednostavnosti, izuzetno moćna i široko primenjena u mnogim oblastima:</p>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px;">
+                <ul>
+                    <li><strong>Ekonomija:</strong> Predviđanje BDP-a, inflacije, cena akcija.</li>
+                    <li><strong>Medicina:</strong> Analiza uticaja doze leka na krvni pritisak.</li>
+                    <li><strong>Inženjerstvo:</strong> Modeliranje odnosa između opterećenja i deformacije materijala.</li>
+                </ul>
+                <ul>
+                    <li><strong>Marketing:</strong> Procena uticaja budžeta za oglašavanje na prodaju.</li>
+                    <li><strong>Poljoprivreda:</strong> Predviđanje prinosa useva na osnovu količine padavina.</li>
+                    <li><strong>Sport:</strong> Analiza kako broj treninga utiče na performanse sportiste.</li>
+                </ul>
+            </div>
+        </div>
+        
+        <div class="slide">
+            <div style="text-align: center; display: flex; flex-direction: column; justify-content: center; height: 100%;">
+                <h1>HVALA NA PAŽNJI</h1>
+                <p style="font-size: 1.5rem;">[SYSTEM OFFLINE]</p>
+            </div>
+        </div>
+        <!-- GENERATED SLIDES END -->
+        
+    </div>
+</div>
+
+<div class="controls">
+    <button id="prevBtn">PREV</button>
+    <button id="nextBtn">NEXT</button>
+</div>
+
+<script>
+    const carousel = document.getElementById('carousel');
+    const slides = document.querySelectorAll('.slide');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const progress = document.getElementById('progress');
+    const numSlides = slides.length;
+    let currentSlide = 0;
+    let chartInstance;
+
+    function initCarousel() {
+        const angle = 360 / numSlides;
+        const radius = (slides[0].offsetWidth / 2) / Math.tan(Math.PI / numSlides);
+
+        slides.forEach((slide, i) => {
+            const slideAngle = i * angle;
+            slide.style.transform = `translate(-50%, -50%) rotateY(${slideAngle}deg) translateZ(${radius}px)`;
+        });
+
+        updateCarousel();
+    }
+    
+    function updateCarousel() {
+        const angle = -currentSlide * (360 / numSlides);
+        carousel.style.transform = `translateZ(-${(slides[0].offsetWidth / 2) / Math.tan(Math.PI / numSlides)}px) rotateY(${angle}deg)`;
+        
+        // Update opacity for non-active slides for better effect
+        slides.forEach((slide, i) => {
+            slide.style.opacity = i === currentSlide ? 1 : 0.3;
+            slide.style.pointerEvents = i === currentSlide ? 'auto' : 'none';
+        });
+
+        prevBtn.disabled = currentSlide === 0;
+        nextBtn.disabled = currentSlide === numSlides - 1;
+        progress.style.width = (currentSlide / (numSlides - 1)) * 100 + '%';
+        
+        if (slides[currentSlide].querySelector('#regressionChart') && !chartInstance) {
+            drawChart();
+        }
+    }
+
+    prevBtn.addEventListener('click', () => { if (currentSlide > 0) currentSlide--; updateCarousel(); });
+    nextBtn.addEventListener('click', () => { if (currentSlide < numSlides - 1) currentSlide++; updateCarousel(); });
+    
+    document.addEventListener('keydown', (e) => {
+        if (e.key === "ArrowRight" && nextBtn.disabled === false) { nextBtn.click(); }
+        if (e.key === "ArrowLeft" && prevBtn.disabled === false) { prevBtn.click(); }
+    });
+
+    window.addEventListener('load', initCarousel);
+    window.addEventListener('resize', initCarousel);
+
+    // PARTICLES.JS
+    particlesJS('particles-js', {
+        "particles": {"number":{"value":100,"density":{"enable":true,"value_area":800}},"color":{"value":"#00f6ff"},"shape":{"type":"circle"},"opacity":{"value":0.5,"random":true},"size":{"value":3,"random":true},"line_linked":{"enable":true,"distance":150,"color":"#00f6ff","opacity":0.4,"width":1},"move":{"enable":true,"speed":3,"direction":"none","random":true,"straight":false,"out_mode":"out","bounce":false}},
+        "interactivity": {"detect_on":"canvas","events":{"onhover":{"enable":true,"mode":"grab"},"onclick":{"enable":true,"mode":"push"},"resize":true},"modes":{"grab":{"distance":140,"line_linked":{"opacity":1}},"push":{"particles_nb":4}}},
+        "retina_detect": true
+    });
+
+    // CHART.JS
+    function drawChart() {
+        const ctx = document.getElementById('regressionChart').getContext('2d');
+        chartInstance = new Chart(ctx, {
+            type: 'scatter',
+            data: {
+                datasets: [{
+                    label: 'Podaci', data: [{x: 1, y: 3}, {x: 2, y: 5}, {x: 3, y: 7}],
+                    backgroundColor: 'rgba(0, 246, 255, 0.7)', pointRadius: 10,
+                    borderColor: '#fff', borderWidth: 2
+                }, {
+                    label: 'Regresiona linija', data: [{x: 0, y: 1}, {x: 4, y: 9}],
+                    type: 'line', borderColor: 'rgba(255, 0, 255, 0.8)',
+                    borderWidth: 4, pointRadius: 0, tension: 0.1, fill: false,
+                    borderDash: [5, 5],
+                    shadowColor: 'rgba(255, 0, 255, 1)', shadowBlur: 10
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        grid: { color: 'rgba(0, 246, 255, 0.1)' },
+                        ticks: { color: '#a9b8d2', font: { size: 14 } }
+                    },
+                    y: {
+                        grid: { color: 'rgba(0, 246, 255, 0.1)' },
+                        ticks: { color: '#a9b8d2', font: { size: 14 } }
+                    }
+                },
+                plugins: {
+                    legend: { labels: { color: '#e0e7ff', font: { size: 16 } } }
+                }
+            }
+        });
+    }
+
+</script>
+</body>
+</html>
